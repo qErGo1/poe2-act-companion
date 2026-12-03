@@ -1,8 +1,6 @@
 # POE2 Act Companion
 
-Private build of the 0.6.1 Electron overlay, with separate sticky tool windows.
-
-The runnable program is the release asset `POE2-Overlay-Ready.zip`. GitHub will not store that file in the repository because it is larger than 100 MB.
+Private build of the Electron overlay, with separate sticky tool windows.
 
 ## Install
 
