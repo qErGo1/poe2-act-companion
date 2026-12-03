@@ -20,8 +20,4 @@ Right-click the tray icon and open Tools. Each item is its own window. Drag it b
 - Zone lap: starts when the game log enters a zone.
 - Divine rate, Prices, Loot pile, Price drift.
 
-Telegram and donation links from the original build are removed.
 
-## What is in this repository
-
-`overlay/` holds the changed Electron files. The original campaign overlay is still the 0.6.1 program inside the zip. This repository does not replace that program; the zip is the thing you run.
