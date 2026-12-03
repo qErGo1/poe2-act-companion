@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://poe.ninja https://api.github.com; object-src 'none'; base-uri 'self'"
+    />
+    <title>Tool</title>
+    <link rel="stylesheet" href="./tools.css" />
+  </head>
+  <body>
+    <section class="card">
+      <header class="drag">
+        <strong id="title">Tool</strong>
+        <button type="button" id="x" class="x" aria-label="Close">×</button>
+      </header>
+      <div id="body"></div>
+    </section>
+    <script src="./tools.js"></script>
+  </body>
+</html>
