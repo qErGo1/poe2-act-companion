@@ -528,12 +528,12 @@ function runOpenReportIssueWindow() {
 
 
 const TOOL_WINDOWS = {
-    compass: { width: 300, height: 188 },
+    compass: { width: 340, height: 214 },
     lap: { width: 210, height: 96 },
     rate: { width: 230, height: 124 },
-    prices: { width: 300, height: 188 },
+    prices: { width: 340, height: 176 },
     pile: { width: 230, height: 140 },
-    drift: { width: 280, height: 176 },
+    drift: { width: 320, height: 168 },
     filter: { width: 280, height: 128 }
 };
 function toolWindowMap() {

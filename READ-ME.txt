@@ -1,7 +1,6 @@
 POE2 Act Companion Overlay
 Double-click POE2 Act Companion Overlay.exe.
 
-The original overlay is unchanged. Right-click the tray icon, open Tools, and turn on each small window by itself: Compass, Zone lap, Divine rate, Prices, Loot pile, Price drift.
-Each one can be dragged. The x hides that window only.
-Compass follows the current zone and shows the next area plus the route line.
-Ctrl+Shift+P toggles the compass.
+The tool buttons sit on the overlay itself: Compass, Lap, Rate, Prices, Pile, Drift.
+Each one is its own window. Drag it by the title. The x hides that window only.
+Check for updates uses https://github.com/qErGo1/poe2-act-companion/releases

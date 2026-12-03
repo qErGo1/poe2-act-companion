@@ -781,6 +781,11 @@ function runRegisterIpc() {
         if (!(0, app_environment_1.isSafeExternalUrl)(url)) {
             return false;
         }
+        if (typeof url === 'string' && url.includes('/qErGo1/poe2-act-companion/releases/download/') && url.toLowerCase().endsWith('.zip')) {
+            const update_service_1 = require('./services/update-service');
+            await update_service_1.applyZipUpdate(url);
+            return true;
+        }
         await electron_1.shell.openExternal(url);
         return true;
     });

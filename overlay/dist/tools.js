@@ -49,30 +49,90 @@ const body = document.getElementById("body");
 let snap = null;
 let lap = loadState().lap || null;
 
-function directionOf(guide) {
-  if (!guide) return { next: "", step: "", hint: "" };
-  const details = guide.details && !Array.isArray(guide.details) ? guide.details : {};
-  const steps = (guide.checklist || []).filter((item) => item && item.displayInOverlay !== false && item.text);
-  const speed = Array.isArray(details.overlay_speedrun) ? details.overlay_speedrun.find(Boolean) : "";
-  return {
-    next: guide.next_zone_ru || guide.next_zone_en || "",
-    step: steps[0]?.text || "",
-    hint: speed || (guide.important || []).find(Boolean) || ""
-  };
+const LAYOUTS = {
+  "clearfell": "Boss is north. Side points of interest swap left and right of the start.",
+  "grelwood": "Go straight to the first point of interest, then diagonally up or down. The zone is a diamond.",
+  "the grelwood": "Go straight to the first point of interest, then diagonally up or down. The zone is a diamond.",
+  "red vale": "Loop around the rust altars.",
+  "the red vale": "Loop around the rust altars.",
+  "grim tangle": "Head the opposite way from the entrance. If the area opens up, follow that opening to the exit.",
+  "the grim tangle": "Head the opposite way from the entrance. If the area opens up, follow that opening to the exit.",
+  "cemetery of the eternals": "Hug one wall, then check the other side for the tombs.",
+  "mausoleum of the praetor": "Draw a line from the entrance through the wheel tile. The boss is usually at the far end, otherwise on the long wall.",
+  "tomb of the consort": "Follow the centre corridors toward the top of the zone.",
+  "hunting grounds": "Follow the edges. Points of interest sit in the corners.",
+  "freythorn": "Make a loop. The boss arena is often opposite the entrance.",
+  "ogham farmlands": "Go opposite the way you entered, through the lute box, until the exit on the far wall.",
+  "ogham village": "Hug the right-hand wall from the entrance and go north to the boss.",
+  "manor ramparts": "Follow the U. If it opens to the bottom left, the exit is north or northeast.",
+  "the manor ramparts": "Follow the U. If it opens to the bottom left, the exit is north or northeast.",
+  "ogham manor": "First floor: northeast, across the bridge, then north and southeast. Later floors: go opposite the entrance and cross the bridge.",
+  "vastiri outskirts": "Match the town's lean. Hug that side wall until the narrow canyon to the boss. The path is a Z.",
+  "mawdun quarry": "Hug a wall through an S, a Z, or a top-to-bottom loop, and use the bridges.",
+  "mawdun mine": "From the lower corner, move toward the top corner.",
+  "traitor's passage": "Go opposite the entrance toward Halani Gates. For Balbala, follow the yellow paper seals.",
+  "traitors passage": "Go opposite the entrance toward Halani Gates. For Balbala, follow the yellow paper seals.",
+  "halani gates": "Go opposite the way you entered and follow the bridges. The layout rotates, but it stays a straight funnel.",
+  "keth": "Run one outside edge of the square, then the other edges if the exit is not there.",
+  "the lost city": "Find the V-shaped bridge, cross into the next block, then go to the far wall opposite the entrance.",
+  "buried shrines": "Cross the bridges and move north. The boss tile is the northerly crown.",
+  "mastodon badlands": "Hug the wall opposite the waypoint to reach the Bone Pits.",
+  "the bone pits": "Go straight through the bone arch, the same way you are facing, until the opening near the far wall.",
+  "bone pits": "Go straight through the bone arch, the same way you are facing, until the opening near the far wall.",
+  "valley of the titans": "Go straight to the sealed grotto, then run the outside edge for the ancient seals.",
+  "the titan grotto": "Cross the rectangle to the opposite side, then take the long staircase bridge.",
+  "titan grotto": "Cross the rectangle to the opposite side, then take the long staircase bridge.",
+  "deshar": "Go opposite the entrance through the empty section, then to the furthest edge.",
+  "path of mourning": "Cross to the opposite side. If you see circular buildings, cross them in groups of three.",
+  "the spires of deshar": "Go straight to the opposite end for the boss checkpoint.",
+  "spires of deshar": "Go straight to the opposite end for the boss checkpoint.",
+  "the dreadnought": "Stay on the caravan and weave to the far end.",
+  "dreadnought": "Stay on the caravan and weave to the far end.",
+  "sandswept marsh": "Go opposite the entrance for the town. Run the wall for the campfire.",
+  "jungle ruins": "Follow a wall to the opposite side, then the top wall to the next area.",
+  "infested barrens": "Run the outside edge and tag the checkpoints before you go inside.",
+  "azak bog": "The witch is in the top-right quadrant.",
+  "chimeral wetlands": "Hug the outside wall. The machinarium faces west. The Temple of Chaos is north.",
+  "jiquani's machinarium": "Remember the way you entered. The sanctum is on a straight line from the start of the second section.",
+  "jiquani's sanctum": "In each large section, the generator is toward the back.",
+  "matlan waterways": "Stand on the pressure plate that lowers the water to the next platform.",
+  "the matlan waterways": "Stand on the pressure plate that lowers the water to the next platform.",
+  "the drowned city": "Two blocks joined by an ambush. After the ambush, turn to the Apex. The vault is in a far corner.",
+  "drowned city": "Two blocks joined by an ambush. After the ambush, turn to the Apex. The vault is in a far corner.",
+  "apex of filth": "Go to the centre platform, turn left across the small bridge. The boss is on the top wall, far left or far right.",
+  "temple of kopec": "The next floor is in one of the three corners. On the next floor, follow the rift direction.",
+  "utzaal": "After the boss, check left and right just past the checkpoint.",
+  "aggorat": "Go up onto the worship platform and keep that direction until the arch, then turn up.",
+  "the black chambers": "Go left or right and up to the first bridge, weave to the second, then continue to the side opposite the entrance.",
+  "black chambers": "Go left or right and up to the first bridge, weave to the second, then continue to the side opposite the entrance.",
+  "isle of kin": "Leave the dock and go the opposite way. If you hit a wall, follow the wall that leads away from the exit.",
+  "volcanic warrens": "The boss is on the opposite side of the entrance. Follow the long winding road to the end.",
+  "whakapanu island": "The exit can be read from the layout tells. Once you know the seed, follow that edge rather than clearing the middle.",
+  "singing caverns": "The zone is a circle or a diamond. The boss is opposite you, or on the left or right side of that square.",
+  "ngakanu": "Pass the fence doorway, find the outer edge, and follow that edge all the way up.",
+  "heart of the tribe": "Keep going north. If you see a checkpoint, turn around and go the other way."
+};
+function layoutLine(guide, rawName) {
+  const names = [guide && guide.zone_en, guide && guide.zone_ru, rawName].filter(Boolean);
+  for (const name of names) {
+    const key = String(name).trim().toLowerCase();
+    if (LAYOUTS[key]) return LAYOUTS[key];
+    const bare = key.replace(/^the /, "");
+    if (LAYOUTS[bare]) return LAYOUTS[bare];
+  }
+  return "";
 }
-
 function renderCompass() {
-  const guide = snap?.currentGuideEntry || snap?.currentZone?.guide || null;
-  const zone = snap?.currentZone?.rawZoneName || guide?.zone_ru || guide?.zone_en || "Zone not detected";
-  const dir = directionOf(guide);
-  body.innerHTML = `
-    <p class="big">${esc(zone)}</p>
-    <p class="kicker">Next</p>
-    <p class="hint">${esc(dir.next || "—")}</p>
-    <p class="kicker">Direction</p>
-    <p class="hint">${esc(dir.step || dir.hint || "No route line for this zone.")}</p>`;
+  const guide = snap && (snap.currentGuideEntry || (snap.currentZone && snap.currentZone.guide)) || null;
+  const zone = (snap && snap.currentZone && snap.currentZone.rawZoneName) || (guide && (guide.zone_ru || guide.zone_en)) || "Zone not detected";
+  const line = layoutLine(guide, zone);
+  const next = (guide && (guide.next_zone_ru || guide.next_zone_en)) || "";
+  body.innerHTML = '<p class="big">' + esc(zone) + '</p>'
+    + '<p class="kicker">On entry</p>'
+    + '<p class="hint">' + esc(line || "No layout line for this zone yet.") + '</p>'
+    + '<p class="kicker">Next zone</p>'
+    + '<p class="hint">' + esc(next || "\u2014") + '</p>';
 }
-
 function elapsed(entry) {
   if (!entry) return 0;
   return (entry.frozenAt || Date.now()) - entry.started;
