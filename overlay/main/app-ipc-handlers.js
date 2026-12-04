@@ -757,6 +757,11 @@ function runRegisterIpc() {
         this.openToolWindow('compass');
         return this.getSnapshot();
     });
+    electron_1.ipcMain.handle('app:translate-texts', async (_event, texts) => {
+        const { translateDataText } = require('../i18n/data');
+        const language = this.config?.appLanguage === 'en' ? 'en' : 'ru';
+        return (Array.isArray(texts) ? texts.slice(0, 20) : []).map((text) => translateDataText(String(text ?? '').slice(0, 2000), language));
+    });
     electron_1.ipcMain.handle('app:get-divine-rate', async () => {
         const now = Date.now();
         if (this.divineRateCache && now - this.divineRateCache.at < 10 * 60 * 1000) {
@@ -788,13 +793,19 @@ function runRegisterIpc() {
         if (!targetWindow || targetWindow.isDestroyed() || !bounds)
             return false;
         const currentBounds = targetWindow.getBounds();
-        const nextBounds = this.normalizeOverlayBoundsForMode({
-            x: Number(bounds.x) || currentBounds.x,
-            y: Number(bounds.y) || currentBounds.y,
-            width: Number(bounds.width) || currentBounds.width,
-            height: Number(bounds.height) || currentBounds.height
-        }, this.overlayMode, this.config.overlayDensity);
-        this.applyOverlayWindowBounds('manualResize', nextBounds);
+        const idle = this.gameRunning !== true || !this.liveZoneName;
+        const width = Math.max(idle ? 260 : 300, Math.round(Number(bounds.width) || currentBounds.width));
+        const height = Math.max(idle ? 78 : 160, Math.round(Number(bounds.height) || currentBounds.height));
+        const display = electron_1.screen.getDisplayMatching(currentBounds);
+        const area = display.workArea;
+        const next = {
+            x: Math.min(area.x + area.width - 80, Math.max(area.x - width + 80, Math.round(Number(bounds.x) || currentBounds.x))),
+            y: Math.min(area.y + area.height - 40, Math.max(area.y, Math.round(Number(bounds.y) || currentBounds.y))),
+            width: Math.min(area.width, width),
+            height: Math.min(area.height - 16, height)
+        };
+        this.overlayAutoResizeSuspendedUntil = Math.max(this.overlayAutoResizeSuspendedUntil, Date.now() + 2000);
+        targetWindow.setBounds(next);
         this.persistOverlayBoundsForCurrentState(targetWindow.getBounds());
         return true;
     });

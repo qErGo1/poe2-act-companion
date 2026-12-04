@@ -134,21 +134,53 @@ function renderCompass() {
   const live = snap && snap.zoneLap;
   if (!live || !live.gameRunning) {
     body.innerHTML = '<p class="big">Game is not running</p><p class="hint">Direction appears when Path of Exile 2 is open and you are in a zone.</p>';
+    compassKey = "";
     return;
   }
   if (!live.place || live.sceneKind === "waiting" || live.sceneKind === "closed") {
     body.innerHTML = '<p class="big">Not in a zone</p><p class="hint">Enter a location and this will follow the log.</p>';
+    compassKey = "";
     return;
   }
   const guide = snap && (snap.currentGuideEntry || (snap.currentZone && snap.currentZone.guide)) || null;
   const zone = live.place;
   const line = layoutLine(guide, zone);
-  const next = (guide && (guide.next_zone_ru || guide.next_zone_en)) || "";
-  body.innerHTML = '<p class="big">' + esc(zone) + '</p>'
-    + '<p class="kicker">On entry</p>'
-    + '<p class="hint">' + esc(line || "No layout line for this zone yet.") + '</p>'
-    + '<p class="kicker">Next zone</p>'
-    + '<p class="hint">' + esc(next || "\u2014") + '</p>';
+  const next = nextZoneName(guide);
+  const objective = line ? "" : objectiveText(guide);
+  const key = [language(), zone, line, next, objective].join("|");
+  const paint = (texts) => {
+    if (key !== compassKey) return;
+    body.innerHTML = '<p class="big">' + esc(zone) + '</p>'
+      + '<p class="kicker">' + (line || !texts[0] ? "On entry" : "Objective") + '</p>'
+      + '<p class="hint">' + esc(line || texts[0] || "No layout line for this zone yet.") + '</p>'
+      + '<p class="kicker">Next zone</p>'
+      + '<p class="hint">' + esc(next || "\u2014") + '</p>';
+  };
+  if (key === compassKey) return;
+  compassKey = key;
+  if (objective && typeof api.translateTexts === "function") {
+    api.translateTexts([objective]).then(paint, () => paint([objective]));
+  } else {
+    paint([objective]);
+  }
+}
+let compassKey = "";
+let knownEntries = [];
+function language() {
+  return snap && snap.config && snap.config.appLanguage === "en" ? "en" : "ru";
+}
+function nextZoneName(guide) {
+  const ru = (guide && (guide.next_zone_ru || guide.next_zone_en)) || "";
+  if (!ru || language() === "ru") return ru;
+  if (snap && Array.isArray(snap.guideEntries) && snap.guideEntries.length) knownEntries = snap.guideEntries;
+  const entries = knownEntries;
+  const match = entries.find((entry) => entry && (entry.zone_ru === ru || (entry.aliases || []).includes(ru)));
+  return (match && match.zone_en) || (guide && guide.next_zone_en) || ru;
+}
+function objectiveText(guide) {
+  const items = (guide && guide.checklist) || [];
+  const shown = items.find((item) => item && item.text && item.displayInOverlay !== false) || items.find((item) => item && item.text);
+  return shown ? String(shown.text) : "";
 }
 function elapsed(entry) {
   if (!entry) return 0;
@@ -472,3 +504,12 @@ function installResize() {
 }
 installResize();
 boot();
+if (tool === "prices" || tool === "rate" || tool === "drift") {
+  setInterval(() => {
+    void pullBook(false).then((book) => {
+      if (tool === "prices") renderPrices();
+      if (tool === "rate") renderRate(book);
+      if (tool === "drift") renderDrift();
+    }).catch(() => { /* keep the last prices */ });
+  }, 10 * 60 * 1000 + 5000);
+}

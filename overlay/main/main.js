@@ -49,6 +49,14 @@ class PoeOverlayApp {
             },
             onAppendLine: (line) => {
                 this.runtime.lastAppendedLine = line;
+                const levelMatch = String(line).match(/(?:area level|monster level|generating level)\D{0,16}(\d{1,3})/i);
+                if (levelMatch) {
+                    const level = Number(levelMatch[1]);
+                    if (level > 0 && level < 100 && level !== this.areaLevel) {
+                        this.areaLevel = level;
+                        this.broadcastState();
+                    }
+                }
             },
             onZoneDetected: (zoneMatch) => {
                 this.runtime.lastMatcherReason = zoneMatch.matcherReason;
@@ -195,6 +203,7 @@ class PoeOverlayApp {
             await this.startLogWatcher(this.config.logFilePath, this.config.ignoreExistingLogOnNextStart);
         }
         this.broadcastState();
+        this.watchGameProcess();
     }
     bindAppEvents() {
         electron_1.app.on('before-quit', (event) => {
@@ -874,6 +883,9 @@ class PoeOverlayApp {
     }
     broadcastState() {
         return app_state_controller_1.runBroadcastState.apply(this, arguments);
+    }
+    watchGameProcess() {
+        return app_state_controller_1.runWatchGameProcess.apply(this, arguments);
     }
 }
 exports.PoeOverlayApp = PoeOverlayApp;

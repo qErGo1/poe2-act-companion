@@ -69,6 +69,7 @@ const api = {
     openTools: () => electron_1.ipcRenderer.invoke('app:open-tool', 'compass'),
     openTool: (id) => electron_1.ipcRenderer.invoke('app:open-tool', id),
     getDivineRate: () => electron_1.ipcRenderer.invoke('app:get-divine-rate'),
+    translateTexts: (texts) => electron_1.ipcRenderer.invoke('app:translate-texts', texts),
     closeTool: (id) => electron_1.ipcRenderer.invoke('app:close-tool', id),
     getFilterNotice: () => electron_1.ipcRenderer.invoke('app:filter-notice'),
     dismissFilter: (tag) => electron_1.ipcRenderer.invoke('app:filter-dismiss', tag),

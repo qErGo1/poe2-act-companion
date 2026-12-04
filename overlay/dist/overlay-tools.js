@@ -22,12 +22,12 @@
     "body.poe-closed .overlay-page,body.poe-closed .overlay-shell,body.poe-closed .overlay-hud,body.poe-closed .hud-header,body.poe-closed .hud-title-row,body.poe-closed .timer-only-header{width:max-content !important;height:auto !important;min-height:0 !important;max-height:none !important;flex:0 0 auto !important}",
     "body.poe-closed .overlay-shell{padding:8px 10px !important;overflow:hidden !important}",
     "body.poe-closed .hud-zone-title-card,body.poe-closed .hud-zone-kicker-row,body.poe-closed .hud-zone-name,body.poe-closed .hud-meta,body.poe-closed .hud-header-divider,body.poe-closed .overlay-guidance-stack,body.poe-closed .hud-footer-row,body.poe-closed .hud-footer-actions,body.poe-closed .hud-block,body.poe-closed .overlay-onboarding-card,body.poe-closed .hud-empty,body.poe-closed .poe-map-card,body.poe-closed .timer-only-heading,body.poe-closed .timer-only-main-panel,body.poe-closed .timer-only-footer{display:none !important}",
-    "body.poe-offline .overlay-page .overlay-quick-actions>.overlay-timer-control-start{color:#ffe4df !important;border-color:#ff6d5e !important;background:radial-gradient(circle at 50% 22%,rgba(255,132,116,.5),transparent 58%),linear-gradient(180deg,#9a332c,#4c1715) !important;box-shadow:0 0 12px rgba(255,84,68,.55) !important}",
-    "body.poe-map .overlay-guidance-stack,body.poe-map .hud-footer-row{display:none !important}",
+    "body.poe-closed .overlay-page .overlay-quick-actions>.overlay-timer-control-start{color:#ffe4df !important;border-color:#ff6d5e !important;background:radial-gradient(circle at 50% 22%,rgba(255,132,116,.5),transparent 58%),linear-gradient(180deg,#9a332c,#4c1715) !important;box-shadow:0 0 12px rgba(255,84,68,.55) !important}",
+    "body.poe-map .overlay-guidance-stack,body.poe-map .hud-footer-row,body.poe-map .overlay-page:not(.overlay-page-timer-only) .checklist-section,body.poe-map .overlay-page:not(.overlay-page-timer-only) .overlay-overview-grid{display:none !important}",
     ".poe-map-card{margin:0;padding:8px 10px;border-radius:14px;border:1px solid rgba(159,112,255,.35);background:rgba(13,9,22,.55)}",
     ".poe-map-card strong{display:block;color:#fff3d8;font-size:16px}",
     ".poe-map-card span{color:#d9a75f;font-size:12px}",
-    ".poe-grip{position:absolute;z-index:30;-webkit-app-region:no-drag}",
+    ".overlay-page .overlay-shell>.poe-grip{position:absolute !important;z-index:30;-webkit-app-region:no-drag}",
     ".poe-grip.n,.poe-grip.s{left:14px;right:14px;height:7px;cursor:ns-resize}",
     ".poe-grip.e,.poe-grip.w{top:14px;bottom:14px;width:7px;cursor:ew-resize}",
     ".poe-grip.n{top:0}.poe-grip.s{bottom:0}.poe-grip.w{left:0}.poe-grip.e{right:0}",
@@ -79,7 +79,7 @@
     host.appendChild(row);
   }
   function mount() {
-    document.querySelectorAll(".overlay-quick-actions > .poe-tool-btn").forEach((node) => node.remove());
+    document.querySelectorAll(".overlay-quick-actions > .poe-tool-btn").forEach((node) => node.remove()); document.querySelectorAll(".poe-tool-row").forEach((row) => { if (!row.parentElement || !row.parentElement.matches(".hud-title-actions, .timer-only-top-control-row")) row.remove(); });
     placeRow(document.querySelector(".hud-title-actions"));
     placeRow(document.querySelector(".timer-only-top-control-row"));
     const shell = document.querySelector(".overlay-shell");
@@ -131,7 +131,7 @@
       api.moveResizeOverlay({ x: window.screenX, y: window.screenY, width, height });
       return;
     }
-    const height = Math.max(140, Math.ceil(shell.getBoundingClientRect().height) + 10);
+    const height = Math.min(window.screen.availHeight, Math.max(140, Math.ceil(Math.max(shell.getBoundingClientRect().height, shell.scrollHeight)) + 10));
     const width = savedOpen ? Math.max(340, savedOpen.width) : window.outerWidth;
     const x = savedOpen ? savedOpen.x : window.screenX;
     const y = savedOpen ? savedOpen.y : window.screenY;
@@ -149,7 +149,7 @@
       document.body.classList.toggle("poe-offline", offline);
       document.body.classList.toggle("poe-closed", closed);
       const play = document.querySelector(".overlay-timer-control-start");
-      if (play && offline) play.title = "Game is not running";
+      if (play && closed) play.title = offline ? "Game is not running" : "Not in a zone yet";
       document.body.classList.toggle("poe-map", map);
       let card = document.querySelector(".poe-map-card");
       if (!map) card?.remove();

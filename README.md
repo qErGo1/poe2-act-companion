@@ -16,8 +16,8 @@ Nothing else needs to be installed.
 
 Right-click the tray icon and open Tools. Each item is its own window. Drag it by the title. The × hides that window only.
 
-- Compass: current zone, next zone, and the route line. Ctrl+Shift+P toggles it.
+- Compass: current zone, next zone, and the route line.
 - Zone lap: starts when the game log enters a zone.
-- Divine rate, Prices, Loot pile, Price drift.
+- Divine rate, Prices, Loot pile, Price drift. Ctrl+Shift+P toggles Prices.
 
 

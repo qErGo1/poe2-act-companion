@@ -1,8 +1,8 @@
-# POE2 Act Companion Overlay 0.6.11
+# POE2 Act Companion Overlay 0.7.0
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v0.6.11](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.6.11)
+Release: [v0.7.0](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.7.0)
 
 ## Overlay
 
@@ -55,13 +55,14 @@ Each tool is its own small window. Open one from its gold icon or from the tray.
 ### Prices
 
 - Pulls non-gear data from poe.ninja: currency, fragments, essences, runes, soul cores, uncut gems, lineage and support gems, omens, and the league mechanics that poe.ninja lists (Expedition, Ritual, Delirium, Breach, Abyss, Ultimatum).
+- The open prices window refreshes from poe.ninja about every 10 minutes.
 - Currency items start ticked. Tick or untick items in the picker; the prices window updates from that list.
 - The picker has a search box.
 - The current league is taken from poe.ninja and stored with the price book.
 
 ### Price drift
 
-- A price snapshot is kept about every three hours.
+- A price snapshot is kept about every three hours while a prices, rate, or drift window is open.
 - The popup compares the latest snapshot with the one before it and lists the larger moves.
 - The first comparison appears only after two snapshots exist, so not on the first launch.
 
@@ -76,8 +77,20 @@ Each tool is its own small window. Open one from its gold icon or from the tray.
 ### Compass
 
 - Text hint for how the zone is laid out from the entrance, not a picture.
+- Next zone is shown in the overlay language.
 - Covered layouts include the Act 1 and Act 2 areas that were taken from the Mobalytics pages (Clearfell, Grelwood, Red Vale, Grim Tangle, the cemeteries, Hunting Grounds, Freythorn, Ogham, Vastiri, and the others in that set).
 - An area without a stored layout shows the zone name and the guide objective instead of a direction.
+
+## Fixed in 0.7.0
+
+- One row of tool icons. The row no longer repeats inside the header after Timer Only or collapse.
+- No empty gap in the middle of the panel. The edge resize handles no longer take up space.
+- The window grows back to full height when the game opens after it was shrunk.
+- The play button is red whenever there is no zone yet, not only when the game is closed.
+- Maps and other areas without a guide show only the area card, without empty route cards.
+- Ctrl+Shift+P opens the prices popup.
+- Compass shows the next zone in the overlay language, and the zone objective when there is no layout line.
+- Open price windows refresh on their own.
 
 ## Updates
 

@@ -57,8 +57,162 @@ async function priceBook(league) {
     }
     return { prices, chaosPerDivine };
 }
+const node_crypto_1 = require("node:crypto");
+const node_child_process_1 = require("node:child_process");
+const node_os_1 = require("node:os");
+function unprotect(buffer) {
+    const script = node_path_1.join(node_os_1.tmpdir(), "poe2-dpapi.ps1");
+    const body = [
+        "Add-Type -AssemblyName System.Security",
+        "$in = [Convert]::FromBase64String('" + buffer.toString("base64") + "')",
+        "$out = [System.Security.Cryptography.ProtectedData]::Unprotect($in, $null, 'CurrentUser')",
+        "[Convert]::ToBase64String($out)"
+    ].join("\r\n");
+    node_fs_1.writeFileSync(script, body, "utf8");
+    const output = node_child_process_1.execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
+        encoding: "utf8",
+        timeout: 20000,
+        windowsHide: true
+    });
+    return Buffer.from(String(output).trim(), "base64");
+}
+function copyLocked(source) {
+    const dest = node_path_1.join(node_os_1.tmpdir(), "poe2-cookie-" + Date.now() + "-" + Math.floor(Math.random() * 1000));
+    try {
+        node_fs_1.copyFileSync(source, dest);
+        return dest;
+    }
+    catch {
+        return "";
+    }
+}
+function decryptCookie(blob, key) {
+    if (!key || blob.length < 31)
+        return "";
+    const prefix = blob.subarray(0, 3).toString();
+    if (prefix !== "v10" && prefix !== "v20")
+        return "";
+    const nonce = blob.subarray(3, 15);
+    const rest = blob.subarray(15);
+    for (let size = 16; size <= Math.min(rest.length, 96); size += 1) {
+        try {
+            const decipher = node_crypto_1.createDecipheriv("aes-256-gcm", key, nonce);
+            decipher.setAuthTag(rest.subarray(size - 16, size));
+            const plain = Buffer.concat([decipher.update(rest.subarray(0, size - 16)), decipher.final()]).toString("utf8");
+            if (/^[a-f0-9]{32}$/i.test(plain))
+                return plain;
+        }
+        catch {
+            /* try the next length */
+        }
+    }
+    return "";
+}
+function sessionsNear(buffer, key) {
+    const text = buffer.toString("latin1");
+    const found = new Set();
+    let from = 0;
+    while (from < text.length) {
+        const host = text.toLowerCase().indexOf("pathofexile.com", from);
+        if (host < 0)
+            break;
+        const slice = buffer.subarray(host, Math.min(buffer.length, host + 700));
+        const nameAt = slice.toString("latin1").toLowerCase().indexOf("poesessid");
+        if (nameAt >= 0) {
+            const plain = slice.toString("latin1").slice(Math.max(0, nameAt - 80), nameAt + 80).match(/[a-f0-9]{32}/i);
+            if (plain)
+                found.add(plain[0]);
+            const mark = slice.toString("latin1").indexOf("v10", nameAt);
+            const mark20 = slice.toString("latin1").indexOf("v20", nameAt);
+            const at = mark >= 0 ? mark : mark20;
+            if (at >= 0) {
+                const value = decryptCookie(slice.subarray(at, Math.min(slice.length, at + 140)), key);
+                if (value)
+                    found.add(value);
+            }
+        }
+        from = host + 16;
+    }
+    return [...found];
+}
+function chromiumKey(userData) {
+    try {
+        const local = JSON.parse(node_fs_1.readFileSync(node_path_1.join(userData, "Local State"), "utf8"));
+        const encoded = local?.os_crypt?.encrypted_key;
+        if (!encoded)
+            return null;
+        return unprotect(Buffer.from(encoded, "base64").subarray(5));
+    }
+    catch {
+        return null;
+    }
+}
+function browserSessions() {
+    const found = [];
+    const local = process.env.LOCALAPPDATA || "";
+    const roaming = process.env.APPDATA || "";
+    const chromium = [
+        node_path_1.join(local, "Google", "Chrome", "User Data"),
+        node_path_1.join(local, "Microsoft", "Edge", "User Data"),
+        node_path_1.join(local, "BraveSoftware", "Brave-Browser", "User Data")
+    ];
+    for (const root of chromium) {
+        if (!node_fs_1.existsSync(root))
+            continue;
+        const key = chromiumKey(root);
+        for (const profile of ["Default", "Profile 1", "Profile 2", "Profile 3"]) {
+            for (const rel of ["Network/Cookies", "Cookies"]) {
+                const source = node_path_1.join(root, profile, rel);
+                if (!node_fs_1.existsSync(source))
+                    continue;
+                const copy = copyLocked(source);
+                if (!copy)
+                    continue;
+                try {
+                    found.push(...sessionsNear(node_fs_1.readFileSync(copy), key));
+                }
+                catch {
+                    /* ignore a locked or odd profile */
+                }
+            }
+        }
+    }
+    const profiles = node_path_1.join(roaming, "Mozilla", "Firefox", "Profiles");
+    if (node_fs_1.existsSync(profiles)) {
+        for (const profile of node_fs_1.readdirSync(profiles)) {
+            const source = node_path_1.join(profiles, profile, "cookies.sqlite");
+            if (!node_fs_1.existsSync(source))
+                continue;
+            const copy = copyLocked(source);
+            if (!copy)
+                continue;
+            try {
+                found.push(...sessionsNear(node_fs_1.readFileSync(copy), null));
+            }
+            catch {
+                /* ignore */
+            }
+        }
+    }
+    return [...new Set(found)].slice(0, 6);
+}
+async function fetchBrowserSession() {
+    for (const session of browserSessions()) {
+        try {
+            const profile = await poeJson("https://www.pathofexile.com/api/profile?realm=poe2", session);
+            if (profile?.name)
+                return session;
+        }
+        catch {
+            /* try the next saved login */
+        }
+    }
+    return "";
+}
 async function scanStash(app) {
     const saved = readSession(app);
+    if (!saved.session)
+        saved.session = await fetchBrowserSession();
     if (!saved.session) {
         return { ok: false, needsSession: true, message: "Add your POESESSID once. It stays on this PC." };
     }

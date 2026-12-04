@@ -202,7 +202,7 @@ function runRegisterGlobalHotkeys() {
     }
     const toolsShortcut = 'CommandOrControl+Shift+P';
     if (!usedAccelerators.has(toolsShortcut) && electron_1.globalShortcut.register(toolsShortcut, () => {
-        if (!this.isQuitting) this.openToolsWindow();
+        if (!this.isQuitting) this.openToolWindow('prices');
     })) {
         this.registeredGlobalHotkeys.add(toolsShortcut);
     }
@@ -534,7 +534,8 @@ const TOOL_WINDOWS = {
     prices: { width: 340, height: 176 },
     pile: { width: 230, height: 140 },
     drift: { width: 320, height: 168 },
-    filter: { width: 280, height: 128 }
+    filter: { width: 280, height: 128 },
+    picker: { width: 720, height: 520 }
 };
 function toolWindowMap() {
     if (!this.toolWindows) this.toolWindows = {};
