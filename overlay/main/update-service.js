@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.checkForUpdates = checkForUpdates;
 exports.applyZipUpdate = applyZipUpdate;
+exports.launchPreparedUpdate = launchPreparedUpdate;
 const RELEASES_API_URL = 'https://api.github.com/repos/qErGo1/poe2-act-companion/releases/latest';
 const GENERIC_UPDATE_ERROR = 'Не удалось проверить обновления. Проверь интернет/VPN или попробуй позже.';
 const INSTALLER_NOT_FOUND_ERROR = 'В релизе не найден установщик.';
@@ -188,42 +189,35 @@ async function downloadZipUpdate(url, onProgress) {
     }
     return dest;
 }
-function launchZipUpdate(dest) {
+async function extractZipUpdate(dest) {
+    const out = node_path_1.join(electron_1.app.getPath("temp"), "poe2-overlay-update-unpack");
+    const command = [
+        "if (Test-Path -LiteralPath " + quotePs(out) + ") { Remove-Item -LiteralPath " + quotePs(out) + " -Recurse -Force }",
+        "Expand-Archive -LiteralPath " + quotePs(dest) + " -DestinationPath " + quotePs(out) + " -Force"
+    ].join("; ");
+    await new Promise((resolve, reject) => {
+        const child = node_child_process_1.spawn("powershell.exe", ["-NoProfile", "-Command", command], { windowsHide: true });
+        child.on("error", reject);
+        child.on("exit", (code) => code === 0 ? resolve() : reject(new Error("Could not prepare the update.")));
+    });
+    const inner = node_path_1.join(out, "POE2 Act Companion Overlay");
+    return node_fs_1.existsSync(inner) ? inner : out;
+}
+function launchPreparedUpdate(inner) {
     const installDir = node_path_1.dirname(process.execPath);
     const script = node_path_1.join(electron_1.app.getPath("temp"), "poe2-overlay-update.ps1");
-    const log = node_path_1.join(electron_1.app.getPath("temp"), "poe2-overlay-update.log");
     const ps = [
         "$ErrorActionPreference = 'Stop'",
-        "$log = " + quotePs(log),
-        "function Write-Log($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format o) + ' ' + $m) }",
-        "try {",
-        "  Write-Log 'waiting'",
-        "  while (Get-Process -Id " + process.pid + " -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }",
-        "  Start-Sleep -Seconds 1",
-        "  $out = Join-Path $env:TEMP 'poe2-overlay-update-unpack'",
-        "  if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }",
-        "  Write-Log 'expanding'",
-        "  Expand-Archive -LiteralPath " + quotePs(dest) + " -DestinationPath $out -Force",
-        "  $inner = Join-Path $out 'POE2 Act Companion Overlay'",
-        "  if (-not (Test-Path -LiteralPath $inner)) { $inner = $out }",
-        "  Write-Log 'copying'",
-        "  $copied = $false",
-        "  for ($i = 0; $i -lt 20 -and -not $copied; $i++) {",
-        "    try {",
-        "      Copy-Item -Path (Join-Path $inner '*') -Destination " + quotePs(installDir) + " -Recurse -Force -ErrorAction Stop",
-        "      $copied = $true",
-        "    } catch {",
-        "      Write-Log $_.Exception.Message",
-        "      Start-Sleep -Seconds 1",
-        "    }",
-        "  }",
-        "  if (-not $copied) { throw 'Could not replace the overlay files.' }",
-        "  Write-Log 'starting'",
-        "  Start-Process -FilePath " + quotePs(process.execPath),
-        "  Write-Log 'done'",
-        "} catch {",
-        "  Write-Log $_.Exception.Message",
-        "}"
+        "while (Get-Process -Id " + process.pid + " -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 80 }",
+        "$dir = " + quotePs(installDir),
+        "$inner = " + quotePs(inner),
+        "$parent = Split-Path -Parent $dir",
+        "$name = Split-Path -Leaf $dir",
+        "$old = Join-Path $parent ($name + '.previous')",
+        "if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }",
+        "Rename-Item -LiteralPath $dir -NewName ($name + '.previous')",
+        "Move-Item -LiteralPath $inner -Destination $dir",
+        "Start-Process -FilePath " + quotePs(process.execPath)
     ].join("\r\n");
     node_fs_1.writeFileSync(script, ps, "utf8");
     const child = node_child_process_1.spawn("cmd.exe", ["/d", "/c", "start", "\"\"", "/min", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
@@ -235,8 +229,7 @@ function launchZipUpdate(dest) {
 }
 async function applyZipUpdate(url, onProgress) {
     const dest = await downloadZipUpdate(url, onProgress);
-    launchZipUpdate(dest);
-    return dest;
+    return extractZipUpdate(dest);
 }
 
 //# sourceMappingURL=update-service.js.map

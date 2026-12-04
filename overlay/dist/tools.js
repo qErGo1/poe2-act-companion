@@ -279,15 +279,28 @@ function renderPrices() {
   document.getElementById("choose").onclick = () => api.openTool?.("picker");
 }
 function tracked(book) {
-  const ids = loadState().tracked || [];
   const items = book?.items || [];
-  if (!ids.length) return staples(book);
-  return ids.map((id) => items.find((item) => item.id === id)).filter(Boolean);
+  const state = loadState();
+  let ids = state.tracked;
+  if (!Array.isArray(ids)) {
+    ids = items.filter((item) => item.category === "Currency").map((item) => item.id);
+    saveState({ ...state, tracked: ids });
+    notifyTracked();
+  }
+  const chosen = new Set(ids);
+  return items.filter((item) => chosen.has(item.id));
+}
+function notifyTracked() {
+  try { new BroadcastChannel("poe2-tools").postMessage("tracked"); } catch { /* ignore */ }
 }
 function renderPicker() {
   const book = loadState().book;
   const items = book?.items || [];
-  const selected = new Set(loadState().tracked || []);
+  const state = loadState();
+  const selected = new Set(Array.isArray(state.tracked)
+    ? state.tracked
+    : items.filter((item) => item.category === "Currency").map((item) => item.id));
+  if (!Array.isArray(state.tracked)) saveState({ ...state, tracked: [...selected] });
   const groups = new Map();
   for (const item of items) {
     if (!groups.has(item.category)) groups.set(item.category, []);
@@ -295,25 +308,31 @@ function renderPicker() {
   }
   const blocks = [...groups.entries()].map(([category, rows]) => {
     const boxes = rows.map((item) => `<label class="pick"><input type="checkbox" data-id="${esc(item.id)}"${selected.has(item.id) ? " checked" : ""}><span>${esc(item.name)}</span></label>`).join("");
-    return `<section class="pick-group"><h2>${esc(category)}</h2><div class="pick-grid">${boxes}</div></section>`;
+    return `<section class="pick-group" data-group="${esc(category)}"><h2>${esc(category)}</h2><div class="pick-grid">${boxes}</div></section>`;
   }).join("");
   body.className = "picker";
-  body.innerHTML = '<input id="filter" class="search" placeholder="Search currency, runes, omens..."><div class="picker-list">' + (blocks || '<p class="hint">Waiting for poe.ninja.</p>') + '</div>';
+  body.innerHTML = '<input id="filter" class="search" placeholder="Search" autocomplete="off"><div class="picker-list">' + (blocks || '<p class="hint">Waiting for poe.ninja.</p>') + '</div>';
   const filter = document.getElementById("filter");
-  filter.oninput = () => {
+  const applyFilter = () => {
     const query = filter.value.trim().toLowerCase();
     body.querySelectorAll(".pick").forEach((node) => {
-      node.hidden = query && !node.textContent.toLowerCase().includes(query);
+      const match = !query || node.textContent.toLowerCase().includes(query);
+      node.classList.toggle("is-off", !match);
+    });
+    body.querySelectorAll(".pick-group").forEach((group) => {
+      group.classList.toggle("is-off", !group.querySelector(".pick:not(.is-off)"));
     });
   };
+  filter.addEventListener("input", applyFilter);
   body.querySelectorAll("input[data-id]").forEach((node) => {
-    node.onchange = () => {
-      const state = loadState();
-      const next = new Set(state.tracked || []);
+    node.addEventListener("change", () => {
+      const nextState = loadState();
+      const next = new Set(Array.isArray(nextState.tracked) ? nextState.tracked : [...selected]);
       if (node.checked) next.add(node.dataset.id);
       else next.delete(node.dataset.id);
-      saveState({ ...state, tracked: [...next] });
-    };
+      saveState({ ...nextState, tracked: [...next] });
+      notifyTracked();
+    });
   });
 }
 
@@ -412,10 +431,16 @@ setInterval(() => {
     renderLap();
   }
 }, 500);
-window.addEventListener("storage", () => {
-  if (tool === "pile") renderPile();
+window.addEventListener("storage", (event) => {
+  if (event.key !== KEY) return;
+  if (tool === "prices") void pullBook(false).then(renderPrices);
   if (tool === "drift") renderDrift();
 });
+try {
+  new BroadcastChannel("poe2-tools").addEventListener("message", () => {
+    if (tool === "prices") void pullBook(false).then(renderPrices);
+  });
+} catch { /* ignore */ }
 function installResize() {
   const card = document.querySelector(".card");
   if (!card || card.querySelector(".grip")) return;

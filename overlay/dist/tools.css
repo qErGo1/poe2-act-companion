@@ -57,11 +57,12 @@ body.theme-classic .x { border-color: rgba(150, 170, 190, 0.28); background: rgb
 .trend { display: flex; justify-content: space-between; gap: 8px; margin: 4px 0; }
 .up { color: #9ddec0; } .down { color: #f0a0a0; }
 .card { position: relative; }
-.search { width: 100%; box-sizing: border-box; margin-top: 6px; border-radius: 999px; border: 1px solid rgba(159,112,255,.35); background: rgba(0,0,0,.25); color: inherit; padding: 6px 10px; }
+.search { width: 100%; box-sizing: border-box; margin-top: 6px; border-radius: 999px; border: 1px solid rgba(159,112,255,.35); background: rgba(0,0,0,.25); color: inherit; padding: 6px 10px; -webkit-app-region: no-drag; }
 .picker-list { max-height: 390px; overflow: auto; margin-top: 8px; }
 .pick-group h2 { margin: 10px 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #d9a75f; }
 .pick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; }
 .pick { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.pick.is-off, .pick-group.is-off { display: none !important; }
 .grip { position: absolute; z-index: 8; -webkit-app-region: no-drag; }
 .grip.n, .grip.s { left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
 .grip.e, .grip.w { top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }

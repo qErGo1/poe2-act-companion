@@ -1,23 +1,28 @@
 (() => {
   const tools = [
-    ["compass", "Compass", "M12 3v3m0 12v3M3 12h3m12 0h3M12 8l2.2 4.2L12 16l-2.2-3.8L12 8z"],
-    ["lap", "Zone lap", "M12 7v6l4 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"],
-    ["prices", "Prices", "M12 3v18M7 7.5c0-1.5 2-2.5 5-2.5s5 1 5 2.5-2 2.5-5 2.5-5 1-5 2.5 2 2.5 5 2.5 5-1 5-2.5"],
-    ["pile", "Loot pile", "M5 8h14l-1.2 11H6.2L5 8zm2-3h10l1 3H6l1-3z"],
-    ["drift", "Price drift", "M4 16l5-5 3 3 7-7M14 7h5v5"]
+    ["compass", "Compass", "compass.png"],
+    ["lap", "Zone lap", "lap.png"],
+    ["prices", "Prices", "prices.png"],
+    ["pile", "Loot pile", "pile.png"],
+    ["drift", "Price drift", "drift.png"]
   ];
   const style = document.createElement("style");
   style.textContent = [
-    ".poe-tool-row{display:flex;flex-wrap:nowrap;justify-content:flex-end;gap:5px;width:auto;margin:0 0 2px;position:relative;z-index:6}",
-    ".poe-tool-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:26px;min-width:26px;height:26px;padding:0;border-radius:999px;border:1px solid rgba(159,112,255,.45);background:rgba(28,19,45,.78);color:#f1eaff;cursor:pointer;-webkit-app-region:no-drag}",
-    ".poe-tool-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}",
-    ".poe-tool-btn:hover{border-color:rgba(217,167,95,.75);color:#ffe4a6}",
-    ".poe-rate-tip,.poe-game-pill{position:fixed;z-index:40;padding:6px 8px;border-radius:12px;border:1px solid rgba(159,112,255,.45);background:rgba(13,9,22,.94);color:#f1eaff;font:12px/1.3 Segoe UI,sans-serif;pointer-events:none}",
-    ".poe-game-pill{position:relative;display:inline-flex;margin-left:6px;padding:2px 8px;font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:#d9a75f}",
-    ".poe-game-pill.is-closed{color:#f0a0a0}",
+    "html,body,.overlay-page,.overlay-shell{overflow:hidden !important}",
+    "html::-webkit-scrollbar,body::-webkit-scrollbar,.overlay-page::-webkit-scrollbar{width:0 !important;height:0 !important;display:none !important}",
+    ".poe-tool-row{display:flex;flex-wrap:nowrap;justify-content:flex-end;gap:4px;margin:0 0 4px;position:relative;z-index:6}",
+    ".poe-tool-btn{box-sizing:border-box;width:26px;height:26px;padding:0;border:0;border-radius:999px;background:transparent;cursor:pointer;overflow:hidden;-webkit-app-region:no-drag}",
+    ".poe-tool-btn img{width:26px;height:26px;display:block;object-fit:cover;border-radius:999px}",
+    ".poe-rate-tip{position:fixed;z-index:40;padding:6px 8px;border-radius:12px;border:1px solid rgba(159,112,255,.45);background:rgba(13,9,22,.94);color:#f1eaff;font:12px/1.3 Segoe UI,sans-serif;pointer-events:none}",
     "body.poe-idle .overlay-shell{opacity:.45}",
     "body.poe-idle .overlay-page-timer-only .overlay-shell{opacity:.75}",
     ".overlay-shell{transition:opacity .18s linear;position:relative}",
+    "body.poe-closed .hud-zone-title-card,body.poe-closed .hud-timer-row,body.poe-closed .overlay-guidance-stack,body.poe-closed .hud-footer-row,body.poe-closed .hud-footer-actions,body.poe-closed .hud-block,body.poe-closed .overlay-timer-controls,body.poe-closed .hud-header-divider{display:none !important}",
+    "body.poe-closed .overlay-shell{min-height:0 !important;height:auto !important}",
+    "body.poe-map .hud-zone-title-card h1,body.poe-map .overlay-guidance-stack,body.poe-map .hud-block,body.poe-map .hud-next-block,body.poe-map .checklist-section{display:none !important}",
+    ".poe-map-card{margin:6px 0 0;padding:8px 10px;border-radius:14px;border:1px solid rgba(159,112,255,.35);background:rgba(13,9,22,.72)}",
+    ".poe-map-card strong{display:block;color:#f1eaff;font-size:16px}",
+    ".poe-map-card span{color:#d9a75f;font-size:12px}",
     ".poe-grip{position:absolute;z-index:9;-webkit-app-region:no-drag}",
     ".poe-grip.n,.poe-grip.s{left:14px;right:14px;height:7px;cursor:ns-resize}",
     ".poe-grip.e,.poe-grip.w{top:14px;bottom:14px;width:7px;cursor:ew-resize}",
@@ -33,10 +38,8 @@
   tip.hidden = true;
   document.body.appendChild(tip);
   let idleTimer = 0;
-  const wake = () => { document.body.classList.remove("poe-idle"); clearTimeout(idleTimer); };
-  const sleep = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add("poe-idle"), 350); };
-  document.addEventListener("pointerover", wake);
-  document.addEventListener("pointerleave", sleep);
+  document.addEventListener("pointerover", () => { document.body.classList.remove("poe-idle"); clearTimeout(idleTimer); });
+  document.addEventListener("pointerleave", () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add("poe-idle"), 350); });
   document.body.classList.add("poe-idle");
 
   function showTip(anchor, text) {
@@ -46,20 +49,16 @@
     tip.style.top = Math.round(box.bottom + 6) + "px";
     tip.style.left = Math.max(8, Math.round(box.left)) + "px";
   }
-  function icon(path) {
-    return '<svg viewBox="0 0 24 24"><path d="' + path + '"></path></svg>';
-  }
   function mount() {
-    const kicker = document.querySelector(".hud-zone-kicker-row");
-    const host = kicker ? kicker.parentElement : document.querySelector(".hud-header");
-    if (host && !host.querySelector(".poe-tool-row")) {
+    const shell = document.querySelector(".overlay-shell");
+    if (shell && !shell.querySelector(".poe-tool-row")) {
       const row = document.createElement("div");
       row.className = "poe-tool-row no-drag";
       for (const pair of tools) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "poe-tool-btn no-drag";
-        button.innerHTML = icon(pair[2]);
+        button.innerHTML = '<img alt="" src="./icons/' + pair[2] + '">';
         button.setAttribute("aria-label", pair[1]);
         button.addEventListener("pointerenter", () => showTip(button, pair[1]));
         button.addEventListener("pointerleave", () => { tip.hidden = true; });
@@ -72,7 +71,7 @@
       const rate = document.createElement("button");
       rate.type = "button";
       rate.className = "poe-tool-btn no-drag";
-      rate.innerHTML = icon("M12 4l2.2 4.6L19 9.2l-3.5 3.4.8 4.9L12 15.2 7.7 17.5l.8-4.9L5 9.2l4.8-.6L12 4z");
+      rate.innerHTML = '<img alt="" src="./icons/rate.png">';
       rate.setAttribute("aria-label", "Divine rate");
       rate.addEventListener("pointerenter", () => {
         showTip(rate, "Divine rate");
@@ -83,10 +82,8 @@
       });
       rate.addEventListener("pointerleave", () => { tip.hidden = true; });
       row.appendChild(rate);
-      if (kicker) kicker.insertAdjacentElement("afterend", row);
-      else host.appendChild(row);
+      shell.insertBefore(row, shell.firstChild);
     }
-    const shell = document.querySelector(".overlay-shell");
     if (shell && !shell.querySelector(".poe-grip")) {
       for (const edge of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
         const node = document.createElement("div");
@@ -117,25 +114,42 @@
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
+  function fit() {
+    const shell = document.querySelector(".overlay-shell");
+    if (!shell || !document.body.classList.contains("poe-closed")) return;
+    const height = Math.max(78, Math.ceil(shell.scrollHeight) + 8);
+    if (Math.abs(window.outerHeight - height) < 12) return;
+    window.poe2Overlay?.moveResizeOverlay?.({ x: window.screenX, y: window.screenY, width: window.outerWidth, height });
+  }
   function status() {
-    const kicker = document.querySelector(".hud-zone-kicker-row");
-    if (!kicker || typeof window.poe2Overlay?.getSnapshot !== "function") return;
+    if (typeof window.poe2Overlay?.getSnapshot !== "function") return;
     window.poe2Overlay.getSnapshot().then((snap) => {
       const live = snap && snap.zoneLap;
-      let text = "";
-      let closed = false;
-      if (!live || !live.gameRunning) { text = "Game closed"; closed = true; }
-      else if (!live.place || live.sceneKind === "waiting") text = "Not in a zone";
-      else if (live.sceneKind === "town") text = "Town";
-      let pill = kicker.querySelector(".poe-game-pill");
-      if (!text) { pill?.remove(); return; }
-      if (!pill) { pill = document.createElement("span"); pill.className = "poe-game-pill"; kicker.appendChild(pill); }
-      pill.textContent = text;
-      pill.classList.toggle("is-closed", closed);
+      const closed = !live || !live.gameRunning;
+      const map = !closed && live.place && !live.hasGuide && live.sceneKind !== "town";
+      document.body.classList.toggle("poe-closed", closed);
+      document.body.classList.toggle("poe-map", Boolean(map));
+      let card = document.querySelector(".poe-map-card");
+      if (!map) {
+        card?.remove();
+      } else {
+        const shell = document.querySelector(".overlay-shell");
+        if (!card && shell) {
+          card = document.createElement("div");
+          card.className = "poe-map-card";
+          shell.appendChild(card);
+        }
+        if (card) {
+          const safe = String(live.place).replace(/[&<>]/g, (char) => ({ "&": "&", "<": "<", ">": ">" }[char]));
+          const level = live.areaLevel ? "Monster level " + live.areaLevel : "Monster level is not in the log yet";
+          card.innerHTML = "<strong>" + safe + "</strong><span>" + level + "</span>";
+        }
+      }
+      if (closed) requestAnimationFrame(fit);
     });
   }
   new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
   mount();
-  setInterval(status, 2000);
+  setInterval(status, 1500);
   status();
 })();

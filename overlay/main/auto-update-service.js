@@ -233,7 +233,7 @@ class AutoUpdateService {
         });
         try {
             if (this.manualDownloadUrl) {
-                await (0, update_service_1.applyZipUpdate)(this.manualDownloadUrl, (progress) => {
+                this.stagedDir = await (0, update_service_1.applyZipUpdate)(this.manualDownloadUrl, (progress) => {
                     this.setState({
                         ...this.state,
                         status: 'downloading',
@@ -255,7 +255,6 @@ class AutoUpdateService {
                     },
                     errorMessage: undefined
                 });
-                setTimeout(() => electron_1.app.quit(), 2500);
                 return this.getState();
             }
             await electron_updater_1.autoUpdater.downloadUpdate();
@@ -316,6 +315,11 @@ class AutoUpdateService {
         });
     }
     quitAndInstall() {
+        if (this.stagedDir) {
+            (0, update_service_1.launchPreparedUpdate)(this.stagedDir);
+            setTimeout(() => electron_1.app.quit(), 150);
+            return;
+        }
         electron_updater_1.autoUpdater.quitAndInstall(false, true);
     }
     setState(nextState) {
