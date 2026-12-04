@@ -175,17 +175,35 @@ function touchZoneLap() {
         running: Boolean(play && lap.name),
         gameRunning: game,
         sceneKind: kind,
-        place: !game ? "" : name
+        place: !game ? "" : name,
+        hasGuide: Boolean(game && name && this.currentZone?.guide && this.currentZone.rawZoneName === name),
+        areaLevel: this.areaLevel || null
+    };
+}
+function shownZone() {
+    const game = this.gameRunning === true;
+    const name = game ? (this.liveZoneName || "") : "";
+    if (!name) {
+        return { rawZoneName: "", guide: null, sceneKind: game ? "waiting" : "closed", actHint: null };
+    }
+    if (this.currentZone && this.currentZone.rawZoneName === name)
+        return this.currentZone;
+    return {
+        rawZoneName: name,
+        guide: null,
+        sceneKind: this.liveSceneKind || "gameplay",
+        actHint: null
     };
 }
 function runGetSnapshot() {
-    const currentGuideEntry = this.currentZone.guide;
+    const currentZone = shownZone.call(this);
+    const currentGuideEntry = currentZone.guide;
     const currentZoneProgress = currentGuideEntry
         ? this.getZoneProgress(currentGuideEntry.id)
         : null;
     return {
         config: this.config,
-        currentZone: this.currentZone,
+        currentZone,
         currentGuideEntry,
         currentZoneProgress,
         currentChecklist: (0, checklist_1.buildChecklistViewItems)(currentGuideEntry, currentZoneProgress ?? undefined),
@@ -202,10 +220,11 @@ function runGetSnapshot() {
     };
 }
 function runGetOverlaySnapshot() {
-    const currentGuideEntry = this.currentZone.guide;
+    const currentZone = shownZone.call(this);
+    const currentGuideEntry = currentZone.guide;
     return {
         config: this.config,
-        currentZone: this.currentZone,
+        currentZone,
         currentGuideEntry,
         vendorCheckpoints: this.guideService.getVendorCheckpoints(),
         powerSpikes: this.guideService.getPowerSpikes(),
@@ -312,14 +331,8 @@ function runWatchGameProcess() {
                 this.liveSceneKind = "closed";
             }
             else if (!was) {
-                if (!this.gameSeenOnce) {
-                    this.liveZoneName = this.currentZone?.rawZoneName || "";
-                    this.liveSceneKind = this.currentZone?.sceneKind || "";
-                }
-                else {
-                    this.liveZoneName = "";
-                    this.liveSceneKind = "waiting";
-                }
+                this.liveZoneName = "";
+                this.liveSceneKind = "waiting";
             }
             this.gameSeenOnce = true;
             this.broadcastState();
