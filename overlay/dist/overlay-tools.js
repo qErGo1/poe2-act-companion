@@ -19,7 +19,10 @@
     "body.poe-idle .overlay-shell{opacity:.45}",
     "body.poe-idle .overlay-page-timer-only .overlay-shell{opacity:.75}",
     ".overlay-shell{transition:opacity .18s linear}",
-    "body.poe-closed .hud-zone-kicker-row,body.poe-closed .hud-zone-name,body.poe-closed .hud-zone-act-pill,body.poe-closed .hud-meta,body.poe-closed .hud-header-divider,body.poe-closed .overlay-guidance-stack,body.poe-closed .hud-footer-row,body.poe-closed .hud-footer-actions,body.poe-closed .hud-block,body.poe-closed .overlay-onboarding-card,body.poe-closed .hud-empty,body.poe-closed .poe-map-card{display:none !important}",
+    "body.poe-closed .overlay-page,body.poe-closed .overlay-shell,body.poe-closed .overlay-hud,body.poe-closed .hud-header,body.poe-closed .hud-title-row,body.poe-closed .timer-only-header{width:max-content !important;height:auto !important;min-height:0 !important;max-height:none !important;flex:0 0 auto !important}",
+    "body.poe-closed .overlay-shell{padding:8px 10px !important;overflow:hidden !important}",
+    "body.poe-closed .hud-zone-title-card,body.poe-closed .hud-zone-kicker-row,body.poe-closed .hud-zone-name,body.poe-closed .hud-meta,body.poe-closed .hud-header-divider,body.poe-closed .overlay-guidance-stack,body.poe-closed .hud-footer-row,body.poe-closed .hud-footer-actions,body.poe-closed .hud-block,body.poe-closed .overlay-onboarding-card,body.poe-closed .hud-empty,body.poe-closed .poe-map-card,body.poe-closed .timer-only-heading,body.poe-closed .timer-only-main-panel,body.poe-closed .timer-only-footer{display:none !important}",
+    "body.poe-offline .overlay-page .overlay-quick-actions>.overlay-timer-control-start{color:#ffe4df !important;border-color:#ff6d5e !important;background:radial-gradient(circle at 50% 22%,rgba(255,132,116,.5),transparent 58%),linear-gradient(180deg,#9a332c,#4c1715) !important;box-shadow:0 0 12px rgba(255,84,68,.55) !important}",
     "body.poe-map .overlay-guidance-stack,body.poe-map .hud-footer-row{display:none !important}",
     ".poe-map-card{margin:0;padding:8px 10px;border-radius:14px;border:1px solid rgba(159,112,255,.35);background:rgba(13,9,22,.55)}",
     ".poe-map-card strong{display:block;color:#fff3d8;font-size:16px}",
@@ -113,23 +116,40 @@
     window.addEventListener("pointerup", up);
   }
   let dragging = false;
-  function hug() {
+  let savedOpen = null;
+  function fit(closed) {
     if (dragging) return;
     const shell = document.querySelector(".overlay-shell");
-    if (!shell) return;
-    const needed = Math.max(78, Math.ceil(shell.getBoundingClientRect().height) + 8);
-    if (Math.abs(window.outerHeight - needed) < 18) return;
     const api = window.poe2Overlay;
-    if (typeof api?.resizeOverlayHeight === "function") api.resizeOverlayHeight(needed, { allowBelowMinimum: true, force: true });
+    if (!shell || typeof api?.moveResizeOverlay !== "function") return;
+    if (closed) {
+      if (!savedOpen) savedOpen = { x: window.screenX, y: window.screenY, width: window.outerWidth, height: window.outerHeight };
+      const box = shell.getBoundingClientRect();
+      const width = Math.max(220, Math.ceil(box.width) + 6);
+      const height = Math.max(64, Math.ceil(box.height) + 6);
+      if (Math.abs(window.outerWidth - width) < 10 && Math.abs(window.outerHeight - height) < 10) return;
+      api.moveResizeOverlay({ x: window.screenX, y: window.screenY, width, height });
+      return;
+    }
+    const height = Math.max(140, Math.ceil(shell.getBoundingClientRect().height) + 10);
+    const width = savedOpen ? Math.max(340, savedOpen.width) : window.outerWidth;
+    const x = savedOpen ? savedOpen.x : window.screenX;
+    const y = savedOpen ? savedOpen.y : window.screenY;
+    savedOpen = null;
+    api.moveResizeOverlay({ x, y, width, height });
   }
   let lastMode = "";
   function status() {
     if (typeof window.poe2Overlay?.getSnapshot !== "function") return;
     window.poe2Overlay.getSnapshot().then((snap) => {
       const live = snap && snap.zoneLap;
-      const closed = !live || live.gameRunning !== true || !live.place;
+      const offline = !live || live.gameRunning !== true;
+      const closed = offline || !live.place;
       const map = !closed && Boolean(live.place) && !live.hasGuide && live.sceneKind !== "town";
+      document.body.classList.toggle("poe-offline", offline);
       document.body.classList.toggle("poe-closed", closed);
+      const play = document.querySelector(".overlay-timer-control-start");
+      if (play && offline) play.title = "Game is not running";
       document.body.classList.toggle("poe-map", map);
       let card = document.querySelector(".poe-map-card");
       if (!map) card?.remove();
@@ -149,14 +169,14 @@
       const mode = closed ? "closed" : map ? "map" : "act";
       if (mode !== lastMode) {
         lastMode = mode;
-        requestAnimationFrame(hug);
+        requestAnimationFrame(() => requestAnimationFrame(() => fit(mode === "closed")));
       }
     });
   }
   new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
   mount();
-  setTimeout(hug, 300);
-  setTimeout(hug, 900);
+  setTimeout(() => fit(document.body.classList.contains("poe-closed")), 400);
+  setTimeout(() => fit(document.body.classList.contains("poe-closed")), 1100);
   setInterval(status, 1500);
   status();
 })();

@@ -340,7 +340,7 @@ function renderPile() {
   body.innerHTML = '<p class="hint">Reading the stash...</p>';
   const paint = (status) => {
     if (!status || status.needsSession || status.hasSession === false) {
-      body.innerHTML = '<p class="hint">Paste the POESESSID from your browser. It stays on this PC and is sent only to pathofexile.com to price the stash.</p><input id="session" class="search" type="password" placeholder="POESESSID"><div class="row"><button type="button" class="btn" id="save">Save and scan</button></div>';
+      body.innerHTML = '<p class="hint">No Path of Exile login was found in Chrome, Edge, Brave or Firefox. Paste the POESESSID from your browser. It stays on this PC.</p><input id="session" class="search" type="password" placeholder="POESESSID"><div class="row"><button type="button" class="btn" id="save">Save and scan</button></div>';
       document.getElementById("save").onclick = async () => {
         await api.stashSave?.(document.getElementById("session").value);
         const result = await api.stashScan?.();
