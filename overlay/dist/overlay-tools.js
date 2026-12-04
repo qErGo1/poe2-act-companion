@@ -8,8 +8,11 @@
   ];
   const style = document.createElement("style");
   style.textContent = [
-    ".overlay-page .hud-header .hud-title-actions{display:flex !important;flex-direction:column !important;align-items:flex-end !important;width:max-content !important;max-width:100% !important;position:static !important}",
-    ".poe-tool-row{display:flex !important;flex-wrap:nowrap !important;justify-content:flex-end !important;gap:4px !important;width:100% !important;margin-top:4px !important}",
+    ".overlay-page:not(.is-overlay-collapsed) .overlay-shell.overlay-hud{height:auto !important;flex:0 0 auto !important;justify-content:flex-start !important}",
+    ".overlay-page .hud-header{flex:0 0 auto !important;height:auto !important}",
+    ".overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .hud-header .hud-title-actions,.overlay-page.overlay-page-timer-only .timer-only-top-control-row{display:flex !important;flex-direction:column !important;align-items:flex-end !important;width:max-content !important;max-width:100% !important;justify-self:end !important}",
+    ".overlay-quick-actions{order:1 !important}",
+    ".poe-tool-row{order:2 !important;display:flex !important;flex-wrap:nowrap !important;justify-content:flex-end !important;gap:4px !important;width:100% !important;margin:4px 0 0 !important}",
     ".poe-tool-row>.poe-tool-btn{box-sizing:border-box !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:26px !important;min-height:26px !important;max-height:26px !important;flex:0 0 26px !important;padding:0 !important;border-radius:999px !important;overflow:hidden !important;border:0 !important;background:transparent !important}",
     ".poe-tool-btn img{width:26px !important;height:26px !important;display:block;object-fit:cover;border-radius:999px;pointer-events:none}",
     ".poe-rate-tip{position:fixed;z-index:40;padding:6px 8px;border-radius:12px;border:1px solid rgba(159,112,255,.45);background:rgba(13,9,22,.94);color:#f1eaff;font:12px/1.3 Segoe UI,sans-serif;pointer-events:none}",
@@ -58,15 +61,11 @@
     node.addEventListener("click", (event) => { event.stopPropagation(); onClick(); });
     return node;
   }
-  function mount() {
-    document.querySelectorAll(".overlay-quick-actions > .poe-tool-btn").forEach((node) => node.remove());
-    const actions = document.querySelector(".hud-title-actions");
-    if (!actions || actions.querySelector(".poe-tool-row")) return;
+  function placeRow(host) {
+    if (!host || host.querySelector(":scope > .poe-tool-row")) return;
     const row = document.createElement("div");
     row.className = "poe-tool-row no-drag";
-    for (const pair of tools) {
-      row.appendChild(button(pair[1], pair[2], () => window.poe2Overlay?.openTool?.(pair[0])));
-    }
+    for (const pair of tools) row.appendChild(button(pair[1], pair[2], () => window.poe2Overlay?.openTool?.(pair[0])));
     row.appendChild(button("Divine rate", "rate.png", () => {}, (node) => {
       showTip(node, "Divine rate");
       window.poe2Overlay?.getDivineRate?.().then((value) => {
@@ -74,7 +73,12 @@
         tip.textContent = (value?.league ? value.league + " · " : "") + rateText + " chaos / divine";
       });
     }));
-    actions.appendChild(row);
+    host.appendChild(row);
+  }
+  function mount() {
+    document.querySelectorAll(".overlay-quick-actions > .poe-tool-btn").forEach((node) => node.remove());
+    placeRow(document.querySelector(".hud-title-actions"));
+    placeRow(document.querySelector(".timer-only-top-control-row"));
     const shell = document.querySelector(".overlay-shell");
     if (shell && !shell.querySelector(".poe-grip")) {
       for (const edge of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
@@ -88,6 +92,7 @@
   function drag(event, edge) {
     event.preventDefault();
     event.stopPropagation();
+    dragging = true;
     const origin = { x: event.screenX, y: event.screenY, left: window.screenX, top: window.screenY, width: window.outerWidth, height: window.outerHeight };
     const move = (ev) => {
       const dx = ev.screenX - origin.x;
@@ -102,18 +107,20 @@
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      dragging = false;
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
+  let dragging = false;
   function hug() {
+    if (dragging) return;
     const shell = document.querySelector(".overlay-shell");
-    if (!shell || !document.body.classList.contains("poe-closed")) return;
+    if (!shell) return;
     const needed = Math.max(78, Math.ceil(shell.getBoundingClientRect().height) + 8);
-    if (Math.abs(window.outerHeight - needed) < 20) return;
+    if (Math.abs(window.outerHeight - needed) < 18) return;
     const api = window.poe2Overlay;
     if (typeof api?.resizeOverlayHeight === "function") api.resizeOverlayHeight(needed, { allowBelowMinimum: true, force: true });
-    else api?.moveResizeOverlay?.({ x: window.screenX, y: window.screenY, width: window.outerWidth, height: needed });
   }
   let lastMode = "";
   function status() {
@@ -148,7 +155,8 @@
   }
   new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
   mount();
-  setTimeout(hug, 400);
+  setTimeout(hug, 300);
+  setTimeout(hug, 900);
   setInterval(status, 1500);
   status();
 })();
