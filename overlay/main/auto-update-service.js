@@ -317,7 +317,7 @@ class AutoUpdateService {
     quitAndInstall() {
         if (this.stagedDir) {
             (0, update_service_1.launchPreparedUpdate)(this.stagedDir);
-            setTimeout(() => electron_1.app.quit(), 150);
+            setTimeout(() => electron_1.app.quit(), 400);
             return;
         }
         electron_updater_1.autoUpdater.quitAndInstall(false, true);

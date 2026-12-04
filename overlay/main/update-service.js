@@ -206,18 +206,48 @@ async function extractZipUpdate(dest) {
 function launchPreparedUpdate(inner) {
     const installDir = node_path_1.dirname(process.execPath);
     const script = node_path_1.join(electron_1.app.getPath("temp"), "poe2-overlay-update.ps1");
+    const log = node_path_1.join(electron_1.app.getPath("temp"), "poe2-overlay-update.log");
+    const exeName = node_path_1.basename(process.execPath);
     const ps = [
-        "$ErrorActionPreference = 'Stop'",
-        "while (Get-Process -Id " + process.pid + " -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 80 }",
+        "$ErrorActionPreference = 'Continue'",
+        "$log = " + quotePs(log),
+        "function Write-Log($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format o) + ' ' + $m) }",
         "$dir = " + quotePs(installDir),
         "$inner = " + quotePs(inner),
-        "$parent = Split-Path -Parent $dir",
-        "$name = Split-Path -Leaf $dir",
-        "$old = Join-Path $parent ($name + '.previous')",
-        "if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }",
-        "Rename-Item -LiteralPath $dir -NewName ($name + '.previous')",
-        "Move-Item -LiteralPath $inner -Destination $dir",
-        "Start-Process -FilePath " + quotePs(process.execPath)
+        "$exeName = " + quotePs(exeName),
+        "try {",
+        "  Write-Log 'waiting'",
+        "  $deadline = (Get-Date).AddSeconds(25)",
+        "  while ((Get-Date) -lt $deadline) {",
+        "    $busy = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq $exeName -and $_.ExecutablePath -like ($dir + '*') }",
+        "    if (-not $busy) { break }",
+        "    Start-Sleep -Milliseconds 200",
+        "  }",
+        "  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq $exeName -and $_.ExecutablePath -like ($dir + '*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+        "  Start-Sleep -Milliseconds 600",
+        "  $source = $inner",
+        "  $nested = Join-Path $inner $exeName",
+        "  if (-not (Test-Path -LiteralPath $nested)) {",
+        "    $found = Get-ChildItem -LiteralPath $inner -Filter $exeName -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1",
+        "    if ($found) { $source = $found.DirectoryName }",
+        "  }",
+        "  Write-Log ('copy ' + $source)",
+        "  $ok = $false",
+        "  for ($i = 0; $i -lt 12 -and -not $ok; $i++) {",
+        "    & robocopy $source $dir /E /R:1 /W:1 /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null",
+        "    if ($LASTEXITCODE -lt 8) { $ok = $true } else { Write-Log ('robocopy ' + $LASTEXITCODE); Start-Sleep -Milliseconds 500 }",
+        "  }",
+        "  $target = Join-Path $dir $exeName",
+        "  if (Test-Path -LiteralPath $target) {",
+        "    Write-Log 'starting'",
+        "    Start-Process -FilePath $target",
+        "    Write-Log 'started'",
+        "  } else { Write-Log 'exe missing after copy' }",
+        "} catch {",
+        "  Write-Log $_.Exception.Message",
+        "  $target = Join-Path $dir $exeName",
+        "  if (Test-Path -LiteralPath $target) { Start-Process -FilePath $target }",
+        "}"
     ].join("\r\n");
     node_fs_1.writeFileSync(script, ps, "utf8");
     const child = node_child_process_1.spawn("cmd.exe", ["/d", "/c", "start", "\"\"", "/min", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
