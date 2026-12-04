@@ -3,6 +3,43 @@ const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
 const STORE = "stash-session.json";
 const NINJA_TYPES = ["Currency", "Fragments", "Essences", "Runes", "SoulCores", "UncutGems", "LineageSupportGems", "Omens"];
+// Flip to true when GGG ships a Path of Exile 2 stash API. The scan, sign-in,
+// cookie checks, and browser-cookie fallback stay in this file but do not run
+// while this is false, and they make no pathofexile.com requests.
+const STASH_API_ENABLED = false;
+const PAUSED_MESSAGE = "GGG has no PoE 2 stash API yet, so the stash scan is off for now.";
+const MIN_SCAN_GAP_MS = 15000;
+let scanLock = null;
+let lastScanAt = 0;
+let rateWaitUntil = 0;
+function pausedResult(app) {
+    return { ...publicStatus(app), ok: false, paused: true, stashApiEnabled: false, message: PAUSED_MESSAGE };
+}
+function parseLimitWait(limit, state) {
+    const limits = String(limit || "").split(",").filter(Boolean);
+    const states = String(state || "").split(",").filter(Boolean);
+    let wait = 0;
+    for (let i = 0; i < limits.length; i++) {
+        const [max, period, penalty] = limits[i].split(":").map(Number);
+        const parts = (states[i] || "").split(":").map(Number);
+        const current = parts[0] || 0;
+        const restricted = parts[2] || 0;
+        if (restricted > 0) wait = Math.max(wait, restricted);
+        else if (Number.isFinite(max) && current >= max - 1) wait = Math.max(wait, Number.isFinite(penalty) ? penalty : period || 0);
+    }
+    return wait * 1000;
+}
+function noteRateHeaders(response) {
+    const retry = Number(response.headers.get("retry-after"));
+    let wait = Number.isFinite(retry) && retry > 0 ? retry * 1000 : 0;
+    wait = Math.max(wait, parseLimitWait(response.headers.get("x-rate-limit-account"), response.headers.get("x-rate-limit-account-state")));
+    wait = Math.max(wait, parseLimitWait(response.headers.get("x-rate-limit-ip"), response.headers.get("x-rate-limit-ip-state")));
+    if (wait) rateWaitUntil = Math.max(rateWaitUntil, Date.now() + wait);
+}
+async function waitForRate() {
+    const ms = rateWaitUntil - Date.now();
+    if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
+}
 function sessionPath(app) {
     return node_path_1.join(app.getPath("userData"), STORE);
 }
@@ -22,7 +59,13 @@ function expiredError() {
     error.expired = true;
     return error;
 }
-async function poeJson(url, session, authCall) {
+async function poeJson(url, session, authCall, retried) {
+    if (!STASH_API_ENABLED) {
+        const error = new Error(PAUSED_MESSAGE);
+        error.paused = true;
+        throw error;
+    }
+    await waitForRate();
     const response = await fetch(url, {
         headers: {
             Accept: "application/json",
@@ -30,6 +73,7 @@ async function poeJson(url, session, authCall) {
             "User-Agent": "POE2-Act-Companion"
         }
     });
+    noteRateHeaders(response);
     const challenged = Boolean(response.headers.get("cf-mitigated"));
     if (!challenged && (response.status === 401 || (response.status === 403 && authCall))) {
         throw expiredError();
@@ -43,13 +87,17 @@ async function poeJson(url, session, authCall) {
     if (/\/login(\b|\/|\?|$)/i.test(new URL(landed || String(url)).pathname) || (response.ok && /text\/html/i.test(type))) {
         throw expiredError();
     }
+    if (response.status === 429 && !retried) {
+        await waitForRate();
+        return poeJson(url, session, authCall, true);
+    }
     if (!response.ok) {
         throw new Error(`The PoE site returned ${response.status}.`);
     }
     return response.json();
 }
 async function validateSession(session) {
-    if (!session)
+    if (!STASH_API_ENABLED || !session)
         return false;
     try {
         const profile = await poeJson("https://www.pathofexile.com/api/profile?realm=poe2", session, true);
@@ -226,6 +274,8 @@ function browserSessions() {
     return [...new Set(found)].slice(0, 6);
 }
 async function fetchBrowserSession() {
+    if (!STASH_API_ENABLED)
+        return "";
     for (const session of browserSessions()) {
         try {
             const profile = await poeJson("https://www.pathofexile.com/api/profile?realm=poe2", session, true);
@@ -239,6 +289,8 @@ async function fetchBrowserSession() {
     return "";
 }
 async function findSession(saved) {
+    if (!STASH_API_ENABLED)
+        return "";
     if (saved.session && !saved.invalid)
         return saved.session;
     // The in-app sign-in window keeps its own cookie; use it when it is still good.
@@ -253,20 +305,36 @@ async function findSession(saved) {
     return "";
 }
 async function scanStash(app) {
-    try {
-        return await scanStashOnce(app);
-    }
-    catch (error) {
-        if (error && error.expired) {
-            const saved = readSession(app);
-            saved.invalid = true;
-            writeSession(app, saved);
-            return { ok: false, expired: true, needsSession: true, message: "Session expired - Sign in" };
+    if (!STASH_API_ENABLED)
+        return pausedResult(app);
+    if (scanLock)
+        return scanLock;
+    const run = (async () => {
+        const gap = MIN_SCAN_GAP_MS - (Date.now() - lastScanAt);
+        if (lastScanAt && gap > 0)
+            await new Promise((resolve) => setTimeout(resolve, gap));
+        try {
+            const result = await scanStashOnce(app);
+            lastScanAt = Date.now();
+            return result;
         }
-        throw error;
-    }
+        catch (error) {
+            lastScanAt = Date.now();
+            if (error && error.expired) {
+                const saved = readSession(app);
+                saved.invalid = true;
+                writeSession(app, saved);
+                return { ok: false, expired: true, needsSession: true, message: "Session expired - Sign in" };
+            }
+            throw error;
+        }
+    })();
+    scanLock = run.finally(() => { if (scanLock === run) scanLock = null; });
+    return scanLock;
 }
 async function signInAndScan(app) {
+    if (!STASH_API_ENABLED)
+        return pausedResult(app);
     const signin = require("./poe-signin");
     const result = await signin.openSignIn({ validate: validateSession });
     if (!result || !result.ok || !result.session) {
@@ -281,6 +349,8 @@ async function signInAndScan(app) {
     return scanStash(app);
 }
 async function signInOnly(app) {
+    if (!STASH_API_ENABLED)
+        return { ...pausedResult(app), cancelled: true };
     const signin = require("./poe-signin");
     const result = await signin.openSignIn({ validate: validateSession });
     if (result && result.ok && result.session) {
@@ -370,8 +440,10 @@ async function scanStashOnce(app) {
 function publicStatus(app) {
     const saved = readSession(app);
     return {
-        hasSession: Boolean(saved.session) && !saved.invalid,
-        expired: Boolean(saved.invalid),
+        stashApiEnabled: STASH_API_ENABLED,
+        paused: !STASH_API_ENABLED,
+        hasSession: STASH_API_ENABLED && Boolean(saved.session) && !saved.invalid,
+        expired: STASH_API_ENABLED && Boolean(saved.invalid),
         account: saved.account || "",
         league: saved.league || "",
         divine: saved.lastDivine || 0,
@@ -397,4 +469,4 @@ function resetBaseline(app) {
     writeSession(app, saved);
     return publicStatus(app);
 }
-module.exports = { scanStash, signInAndScan, signInOnly, validateSession, publicStatus, saveSessionId, resetBaseline };
+module.exports = { STASH_API_ENABLED, scanStash, signInAndScan, signInOnly, validateSession, publicStatus, saveSessionId, resetBaseline };

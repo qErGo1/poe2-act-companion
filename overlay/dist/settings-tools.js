@@ -3,6 +3,7 @@
   const api = window.poe2Overlay || {};
   if (typeof api.poeSignIn !== "function") return;
   let card = null;
+  let hidden = false;
   function statusText(status) {
     if (!status) return "Checking...";
     if (status.hasSession) return status.account ? "Signed in as " + status.account + "." : "Signed in.";
@@ -36,14 +37,27 @@
     if (typeof api.stashStatus === "function") api.stashStatus().then(paint, () => paint(null));
   }
   function mount() {
+    if (hidden) {
+      if (card) { card.remove(); card = null; }
+      return;
+    }
     if (card && card.isConnected) return;
-    const anchor = document.getElementById("settings-updates");
-    const content = document.querySelector(".settings-content");
-    if (!anchor && !content) return;
-    card = card || build();
-    if (anchor) anchor.insertAdjacentElement("afterend", card);
-    else content.appendChild(card);
-    refresh();
+    const go = (status) => {
+      if (!status || status.stashApiEnabled === false || status.paused) {
+        hidden = true;
+        if (card) { card.remove(); card = null; }
+        return;
+      }
+      const anchor = document.getElementById("settings-updates");
+      const content = document.querySelector(".settings-content");
+      if (!anchor && !content) return;
+      card = card || build();
+      if (anchor) anchor.insertAdjacentElement("afterend", card);
+      else content.appendChild(card);
+      paint(status);
+    };
+    if (typeof api.stashStatus === "function") api.stashStatus().then(go, () => go({ stashApiEnabled: false }));
+    else go({ stashApiEnabled: false });
   }
   new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
   mount();

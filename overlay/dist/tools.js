@@ -378,7 +378,28 @@ function renderPicker() {
   });
 }
 
+function pilePausedText() {
+  return language() === "en"
+    ? "GGG has no PoE 2 stash API yet, so the stash scan is off for now."
+    : "\u0423 GGG \u043f\u043e\u043a\u0430 \u043d\u0435\u0442 API \u0442\u0430\u0439\u043d\u0438\u043a\u0430 \u0434\u043b\u044f PoE 2, \u043f\u043e\u044d\u0442\u043e\u043c\u0443 \u0441\u043a\u0430\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u0442\u0430\u0439\u043d\u0438\u043a\u0430 \u0441\u0435\u0439\u0447\u0430\u0441 \u043e\u0442\u043a\u043b\u044e\u0447\u0435\u043d\u043e.";
+}
+function isPilePaused(status) {
+  return !status || status.paused || status.stashApiEnabled === false;
+}
 function renderPile() {
+  const paintPaused = () => {
+    body.innerHTML = '<p class="hint">' + esc(pilePausedText()) + '</p>';
+  };
+  if (typeof api.stashStatus === "function") {
+    api.stashStatus().then((status) => {
+      if (isPilePaused(status)) { paintPaused(); return; }
+      startPileScan();
+    }, paintPaused);
+    return;
+  }
+  startPileScan();
+}
+function startPileScan() {
   body.innerHTML = '<p class="hint">Reading the stash...</p>';
   const signIn = (label) => {
     body.innerHTML = '<p class="hint">Opening the pathofexile.com sign-in window...</p>';
@@ -483,6 +504,7 @@ if (typeof api.onStateChanged === "function") {
     applyTheme();
     if (tool === "compass") renderCompass();
     if (tool === "lap") renderLap();
+    if (tool === "pile") renderPile();
   });
 }
 setInterval(() => {

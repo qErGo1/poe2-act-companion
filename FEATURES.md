@@ -1,8 +1,8 @@
-# POE2 Act Companion Overlay 0.7.2
+# POE2 Act Companion Overlay 0.7.3
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v0.7.2](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.7.2)
+Release: [v0.7.3](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.7.3)
 
 ## Overlay
 
@@ -38,7 +38,7 @@ These are the original companion tools, still in the main window.
 - Lock so the overlay cannot be dragged. Collapse to a bar.
 - Setup for the log file, with auto-detect or a manual path.
 - Settings, companion, and the other utility windows from the original app.
-- System tray, with a tray icon and a Sign in to pathofexile.com item. Global hotkey for the prices popup: Ctrl+Shift+P.
+- System tray, with a tray icon. Global hotkey for the prices popup: Ctrl+Shift+P.
 
 ## Tool popups
 
@@ -49,7 +49,7 @@ Each tool is its own small window. Open one from its gold icon or from the tray.
 | Compass | Compass | Short direction hint for the current act zone: which way to leave the entrance, based on the Mobalytics layouts. It updates when the zone changes. |
 | Clock | Zone lap | Time spent in the current area. Starts on zone entry even if this window was closed. |
 | Coins | Prices | Live poe.ninja prices for the items you chose, in exalted, chaos, or divine by value. |
-| Sack | Loot pile | Stash value, gain since the session baseline, and gain per hour. Gear is ignored. |
+| Sack | Loot pile | Paused. GGG has no Path of Exile 2 stash API yet, so the stash scan is off. |
 | Chart | Price drift | Items whose poe.ninja price moved about 8% or more since the previous snapshot. |
 | Sun | Divine rate | Hover only. League name, chaos per divine, and exalted per chaos. |
 
@@ -80,15 +80,9 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 
 ### Loot pile
 
-- Sign in to pathofexile.com opens a pathofexile.com login window inside the app. Log in there. The Cloudflare check on pathofexile.com usually passes by itself in a few seconds; if it shows a checkbox, tick it once. The app picks up the `POESESSID` cookie, checks it with pathofexile.com, saves it, and closes the window. No dev tools needed.
-- The button is in the Loot pile popup, in Settings (Path of Exile account), and in the tray menu.
-- The login window keeps its own cookie store, so later sign-ins are usually one click.
-- Fallback: the app still tries a `POESESSID` saved by Chrome, Edge, Brave, or Firefox. Paste instead lets you enter the cookie by hand.
-- The cookie stays on this PC and is sent only to pathofexile.com to read the account, characters, and stash.
-- Expired session: when pathofexile.com answers 401 or 403, or sends the login page, the saved session is marked expired. The popup and Settings show Session expired - Sign in. After you sign in, the scan runs again once.
-- Scans stash tabs, prices stackable items from the poe.ninja book, and skips gear.
-- Shows stash value, gain since the first scan of the session, and gain per hour.
-- Scan now, or start a new session to reset the baseline.
+- Paused in this release. Grinding Gear Games has no official Path of Exile 2 stash API, so the overlay does not read the stash and does not show a value.
+- The popup says so in the overlay language (English or Russian).
+- The pathofexile.com sign-in window, the Settings account card, and the tray sign-in item are hidden while the scan is off. The scan and sign-in code is still in the app, behind a `STASH_API_ENABLED` flag, and can be turned back on when GGG ships a PoE 2 stash API. Until then it makes no pathofexile.com requests.
 
 ### Compass
 
@@ -96,6 +90,10 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 - Next zone is shown in the overlay language.
 - Covered layouts include the Act 1 and Act 2 areas that were taken from the Mobalytics pages (Clearfell, Grelwood, Red Vale, Grim Tangle, the cemeteries, Hunting Grounds, Freythorn, Ogham, Vastiri, and the others in that set).
 - An area without a stored layout shows the zone name and the guide objective instead of a direction.
+
+## Changed in 0.7.3
+
+- Loot pile no longer talks to pathofexile.com. The stash scan is off until GGG provides a Path of Exile 2 stash API. The sign-in entries are hidden, and the existing scan code is kept behind a flag.
 
 ## Fixed in 0.7.2
 
@@ -133,5 +131,5 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 
 - It does not draw the Mobalytics map images inside the compass. The compass is the written direction.
 - It does not edit the loot filter. A filter notice can open FilterBlade in the browser.
-- It does not log in for you. You type your login in the pathofexile.com window yourself.
+- It does not read the Path of Exile 2 stash. GGG has no official PoE 2 stash API yet.
 - It does not show a zone until you enter one after the overlay is running.
