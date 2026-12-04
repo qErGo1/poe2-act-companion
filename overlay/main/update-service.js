@@ -141,39 +141,102 @@ const node_path_1 = require("node:path");
 const node_child_process_1 = require("node:child_process");
 const electron_1 = require("electron");
 const UPDATE_ZIP_PREFIX = "https://github.com/qErGo1/poe2-act-companion/releases/download/";
-async function applyZipUpdate(url) {
-    if (typeof url !== "string" || !url.startsWith(UPDATE_ZIP_PREFIX) || !url.toLowerCase().endsWith(".zip")) {
+function quotePs(value) {
+    return "'" + String(value).replace(/'/g, "''") + "'";
+}
+async function downloadZipUpdate(url, onProgress) {
+    if (typeof url !== "string" || !url.startsWith(UPDATE_ZIP_PREFIX) || !url.toLowerCase().split("?")[0].endsWith(".zip")) {
         throw new Error("Update file is not from this project.");
     }
     const dest = node_path_1.join(electron_1.app.getPath("temp"), "poe2-overlay-update.zip");
     const response = await fetch(url);
-    if (!response.ok) {
+    if (!response.ok || !response.body) {
         throw new Error("Could not download the update.");
     }
-    node_fs_1.writeFileSync(dest, Buffer.from(await response.arrayBuffer()));
+    const total = Number(response.headers.get("content-length")) || 0;
+    const reader = response.body.getReader();
+    const file = node_fs_1.createWriteStream(dest);
+    let transferred = 0;
+    const started = Date.now();
+    try {
+        while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) {
+                break;
+            }
+            const buffer = Buffer.from(chunk.value);
+            transferred += buffer.length;
+            if (!file.write(buffer)) {
+                await new Promise((resolve) => file.once("drain", resolve));
+            }
+            const seconds = Math.max(0.2, (Date.now() - started) / 1000);
+            if (typeof onProgress === "function") {
+                onProgress({
+                    percent: total > 0 ? (transferred / total) * 100 : 0,
+                    transferred,
+                    total,
+                    bytesPerSecond: transferred / seconds
+                });
+            }
+        }
+    }
+    finally {
+        await new Promise((resolve) => file.end(resolve));
+    }
+    if (transferred < 1000000) {
+        throw new Error("The download stopped before the update file was complete.");
+    }
+    return dest;
+}
+function launchZipUpdate(dest) {
     const installDir = node_path_1.dirname(process.execPath);
     const script = node_path_1.join(electron_1.app.getPath("temp"), "poe2-overlay-update.ps1");
-    const q = (value) => "'" + String(value).replace(/'/g, "''") + "'";
+    const log = node_path_1.join(electron_1.app.getPath("temp"), "poe2-overlay-update.log");
     const ps = [
         "$ErrorActionPreference = 'Stop'",
-        "Start-Sleep -Seconds 1",
-        "while (Get-Process -Id " + process.pid + " -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }",
-        "$out = Join-Path $env:TEMP 'poe2-overlay-update-unpack'",
-        "if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }",
-        "Expand-Archive -LiteralPath " + q(dest) + " -DestinationPath $out -Force",
-        "$inner = Join-Path $out 'POE2 Act Companion Overlay'",
-        "if (-not (Test-Path -LiteralPath $inner)) { $inner = $out }",
-        "Copy-Item -Path (Join-Path $inner '*') -Destination " + q(installDir) + " -Recurse -Force",
-        "Start-Process -FilePath " + q(process.execPath)
+        "$log = " + quotePs(log),
+        "function Write-Log($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format o) + ' ' + $m) }",
+        "try {",
+        "  Write-Log 'waiting'",
+        "  while (Get-Process -Id " + process.pid + " -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }",
+        "  Start-Sleep -Seconds 1",
+        "  $out = Join-Path $env:TEMP 'poe2-overlay-update-unpack'",
+        "  if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }",
+        "  Write-Log 'expanding'",
+        "  Expand-Archive -LiteralPath " + quotePs(dest) + " -DestinationPath $out -Force",
+        "  $inner = Join-Path $out 'POE2 Act Companion Overlay'",
+        "  if (-not (Test-Path -LiteralPath $inner)) { $inner = $out }",
+        "  Write-Log 'copying'",
+        "  $copied = $false",
+        "  for ($i = 0; $i -lt 20 -and -not $copied; $i++) {",
+        "    try {",
+        "      Copy-Item -Path (Join-Path $inner '*') -Destination " + quotePs(installDir) + " -Recurse -Force -ErrorAction Stop",
+        "      $copied = $true",
+        "    } catch {",
+        "      Write-Log $_.Exception.Message",
+        "      Start-Sleep -Seconds 1",
+        "    }",
+        "  }",
+        "  if (-not $copied) { throw 'Could not replace the overlay files.' }",
+        "  Write-Log 'starting'",
+        "  Start-Process -FilePath " + quotePs(process.execPath),
+        "  Write-Log 'done'",
+        "} catch {",
+        "  Write-Log $_.Exception.Message",
+        "}"
     ].join("\r\n");
     node_fs_1.writeFileSync(script, ps, "utf8");
-    const child = node_child_process_1.spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script], {
+    const child = node_child_process_1.spawn("cmd.exe", ["/d", "/c", "start", "\"\"", "/min", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
         detached: true,
         stdio: "ignore",
         windowsHide: true
     });
     child.unref();
-    setTimeout(() => electron_1.app.quit(), 500);
+}
+async function applyZipUpdate(url, onProgress) {
+    const dest = await downloadZipUpdate(url, onProgress);
+    launchZipUpdate(dest);
+    return dest;
 }
 
 //# sourceMappingURL=update-service.js.map

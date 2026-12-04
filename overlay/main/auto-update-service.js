@@ -233,14 +233,29 @@ class AutoUpdateService {
         });
         try {
             if (this.manualDownloadUrl) {
-                await (0, update_service_1.applyZipUpdate)(this.manualDownloadUrl);
+                await (0, update_service_1.applyZipUpdate)(this.manualDownloadUrl, (progress) => {
+                    this.setState({
+                        ...this.state,
+                        status: 'downloading',
+                        currentVersion: electron_1.app.getVersion(),
+                        downloadProgress: progress,
+                        errorMessage: undefined
+                    });
+                });
                 this.isDownloading = false;
                 this.setState({
                     ...this.state,
                     status: 'downloaded',
-                    downloadProgress: undefined,
+                    currentVersion: electron_1.app.getVersion(),
+                    downloadProgress: {
+                        percent: 100,
+                        transferred: this.state.downloadProgress?.transferred || 0,
+                        total: this.state.downloadProgress?.total || 0,
+                        bytesPerSecond: 0
+                    },
                     errorMessage: undefined
                 });
+                setTimeout(() => electron_1.app.quit(), 2500);
                 return this.getState();
             }
             await electron_updater_1.autoUpdater.downloadUpdate();
