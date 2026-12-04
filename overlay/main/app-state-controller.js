@@ -320,6 +320,9 @@ function runWatchGameProcess() {
     const names = ["PathOfExile", "PathOfExile2", "PathOfExileSteam", "PathOfExile_x64", "PathOfExile_x64Steam"];
     const poll = () => {
         node_child_process_1.execFile("tasklist", ["/FO", "CSV", "/NH"], { windowsHide: true, timeout: 4000 }, (error, stdout) => {
+            // A failed or timed-out poll says nothing about the game; keep the last known state.
+            if (error && this.gameSeenOnce)
+                return;
             const text = String(stdout || "");
             const running = !error && names.some((name) => text.toLowerCase().includes(name.toLowerCase()));
             const was = this.gameRunning === true;

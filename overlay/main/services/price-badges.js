@@ -9,6 +9,7 @@ exports.startPriceBadges = startPriceBadges;
 const electron_1 = require("electron");
 const node_path_1 = require("node:path");
 const node_fs_1 = require("node:fs");
+const { appendFileSync, statSync, writeFileSync, existsSync } = node_fs_1;
 const node_crypto_1 = require("node:crypto");
 const NINJA = "https://poe.ninja/poe2/api/economy";
 const ICON_BASE = "https://web.poecdn.com";
@@ -19,6 +20,20 @@ const PRICE_TTL_MS = 10 * 60 * 1000;
 const TICK_MS = 2000;
 function userFile(name) {
     return (0, node_path_1.join)(electron_1.app.getPath("userData"), name);
+}
+// Small rolling log for support (no screen content, only window and state events).
+let logBytes = 0;
+function plog(message) {
+    try {
+        const file = userFile("price-badges.log");
+        if (logBytes === 0) {
+            try { if (statSync(file).size > 120000) writeFileSync(file, ""); } catch { /* new file */ }
+        }
+        const line = new Date().toISOString() + " " + message + "\n";
+        logBytes += line.length;
+        appendFileSync(file, line);
+    }
+    catch { /* logging must never break the overlay */ }
 }
 function loadSettings() {
     try {
@@ -121,6 +136,12 @@ class PriceBadges {
         this.bookPromise = null;
         this.status = { state: "idle", panels: [], cells: 0, ms: 0 };
         this.lastShown = false;
+        this.latest = null;
+        this.lastAssert = 0;
+        this.emptySince = 0;
+        this.hideTimer = null;
+        this.latestHasCells = false;
+        this.inactiveTicks = 0;
         this.registerIpc();
         this.timer = setInterval(() => this.tick(), TICK_MS);
         this.tick();
@@ -136,7 +157,8 @@ class PriceBadges {
             running: Boolean(this.vision),
             status: this.status,
             league: this.book ? this.book.league : null,
-            priced: this.book ? this.book.items.length : 0
+            priced: this.book ? this.book.items.length : 0,
+            layer: Boolean(this.overlay && !this.overlay.isDestroyed() && this.lastShown && this.overlay.isVisible())
         };
     }
     fromVision(event) {
@@ -239,18 +261,30 @@ class PriceBadges {
     }
     tick() {
         if (!this.isActive()) {
-            if (this.vision || this.overlay)
+            // A single failed process poll must not tear the windows down and rebuild them.
+            this.inactiveTicks++;
+            if ((this.vision || this.overlay) && (this.inactiveTicks >= 3 || !this.settings.enabled)) {
+                plog("stop windows (inactive)");
                 this.stopWindows();
+            }
+            if (this.vision || this.overlay)
+                return;
             this.status = { state: this.settings.enabled ? "waiting" : "off", panels: [], cells: 0, ms: 0 };
             return;
         }
+        this.inactiveTicks = 0;
         const display = this.pickDisplay();
         const changed = this.display && (this.display.id !== display.id || this.display.scaleFactor !== display.scaleFactor ||
             this.display.bounds.width !== display.bounds.width || this.display.bounds.height !== display.bounds.height ||
             this.display.bounds.x !== display.bounds.x || this.display.bounds.y !== display.bounds.y);
-        if (changed)
+        if (changed) {
+            plog("display changed, rebuilding windows");
             this.stopWindows();
+        }
         this.display = display;
+        // The overlay and the vision window live and die together; never keep one without the other.
+        if ((this.vision && !this.overlay) || (!this.vision && this.overlay))
+            this.stopWindows();
         if (!this.vision)
             this.startWindows();
         if (this.book && Date.now() - this.book.at >= PRICE_TTL_MS && !this.bookPromise) {
@@ -270,36 +304,66 @@ class PriceBadges {
         };
     }
     startWindows() {
+        // Exactly one pair of windows at any time: clear leftovers before creating new ones.
+        this.stopWindows();
         const dist = (0, node_path_1.join)(__dirname, "..", "..", "..", "dist");
         const bounds = this.display.bounds;
-        this.overlay = new electron_1.BrowserWindow({
+        const protect = !existsSync(userFile("price-badges-no-protect.flag"));
+        const overlay = new electron_1.BrowserWindow({
             x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height,
             frame: false, transparent: true, resizable: false, movable: false, focusable: false,
-            skipTaskbar: true, show: false, hasShadow: false, alwaysOnTop: true,
+            skipTaskbar: true, show: false, hasShadow: false, alwaysOnTop: true, type: "toolbar",
             backgroundColor: "#00000000", webPreferences: this.preferences()
         });
+        this.overlay = overlay;
         // Windows may clamp a new window to the work area; the badges need the whole display.
-        this.overlay.setBounds({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height });
-        this.overlay.setIgnoreMouseEvents(true);
-        this.overlay.setAlwaysOnTop(true, "screen-saver");
-        this.overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+        overlay.setBounds({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height });
+        overlay.setIgnoreMouseEvents(true);
+        overlay.setAlwaysOnTop(true, "screen-saver");
+        overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
         // Keep the badges out of our own screen capture (WDA_EXCLUDEFROMCAPTURE on Windows 10 2004+).
-        this.overlay.setContentProtection(true);
-        this.overlay.setMenuBarVisibility(false);
-        this.overlay.on("closed", () => { this.overlay = null; });
-        void this.overlay.loadFile((0, node_path_1.join)(dist, "badges-overlay.html"));
-        this.vision = new electron_1.BrowserWindow({
-            width: 320, height: 200, show: false, skipTaskbar: true, focusable: false, paintWhenInitiallyHidden: true,
+        if (protect)
+            overlay.setContentProtection(true);
+        overlay.setSkipTaskbar(true);
+        overlay.setMenuBarVisibility(false);
+        overlay.on("closed", () => {
+            if (this.overlay === overlay) {
+                this.overlay = null;
+                plog("overlay window closed unexpectedly");
+                this.stopWindows();
+            }
+        });
+        // The page may finish loading after the first result; always replay the latest cells once it is ready.
+        overlay.webContents.on("did-finish-load", () => {
+            plog("overlay page loaded");
+            if (this.latest && !overlay.isDestroyed())
+                overlay.webContents.send("badges:show", this.latest);
+        });
+        overlay.webContents.on("did-fail-load", (_e, code, text) => plog("overlay page failed to load: " + code + " " + text));
+        overlay.webContents.on("render-process-gone", (_e, details) => { plog("overlay renderer gone: " + (details && details.reason)); this.stopWindows(); });
+        overlay.webContents.on("preload-error", (_e, _path, error) => plog("overlay preload error: " + (error && error.message)));
+        void overlay.loadFile((0, node_path_1.join)(dist, "badges-overlay.html"));
+        const vision = new electron_1.BrowserWindow({
+            width: 320, height: 200, show: false, skipTaskbar: true, focusable: false, type: "toolbar", paintWhenInitiallyHidden: true,
             webPreferences: this.preferences()
         });
-        this.vision.on("closed", () => { this.vision = null; });
-        this.vision.webContents.on("render-process-gone", () => this.stopWindows());
-        for (const win of [this.overlay, this.vision]) {
+        this.vision = vision;
+        vision.on("closed", () => {
+            if (this.vision === vision) {
+                this.vision = null;
+                plog("vision window closed unexpectedly");
+                this.stopWindows();
+            }
+        });
+        vision.webContents.on("render-process-gone", (_e, details) => { plog("vision renderer gone: " + (details && details.reason)); this.stopWindows(); });
+        for (const win of [overlay, vision]) {
             win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
             win.webContents.on("will-navigate", (event) => event.preventDefault());
         }
-        void this.vision.loadFile((0, node_path_1.join)(dist, "badges-vision.html"));
+        void vision.loadFile((0, node_path_1.join)(dist, "badges-vision.html"));
         this.status = { state: "starting", panels: [], cells: 0, ms: 0 };
+        this.latest = null;
+        plog("windows started on display " + this.display.id + " bounds " + JSON.stringify(bounds) + " scale " + this.display.scaleFactor + " protect=" + protect);
     }
     stopWindows() {
         for (const key of ["vision", "overlay"]) {
@@ -309,23 +373,77 @@ class PriceBadges {
                 win.destroy();
         }
         this.lastShown = false;
+        this.latest = null;
+        this.latestHasCells = false;
+        if (this.hideTimer) {
+            clearTimeout(this.hideTimer);
+            this.hideTimer = null;
+        }
+    }
+    // Put the overlay on top of the game at the full display size. Called when cells appear and
+    // then re-checked while they stay, because a game can take the top of the z-order back.
+    raiseOverlay(win) {
+        const b = this.display.bounds;
+        const cur = win.getBounds();
+        if (cur.x !== b.x || cur.y !== b.y || cur.width !== b.width || cur.height !== b.height)
+            win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
+        win.setAlwaysOnTop(true, "screen-saver");
+        win.moveTop();
+        this.lastAssert = Date.now();
     }
     showCells(payload) {
         const win = this.overlay;
         if (!win || win.isDestroyed())
             return;
         const cells = payload.cells || [];
-        win.webContents.send("badges:show", { width: payload.width, height: payload.height, cells });
-        if (cells.length && !this.lastShown) {
-            win.showInactive();
-            win.setAlwaysOnTop(true, "screen-saver");
-            const b = this.display.bounds;
-            win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
-            this.lastShown = true;
+        const message = { width: payload.width, height: payload.height, cells };
+        this.latestHasCells = cells.length > 0;
+        if (cells.length)
+            this.latest = message;
+        win.webContents.send("badges:show", message);
+        const now = Date.now();
+        if (cells.length) {
+            this.emptySince = 0;
+            // Trust the window, not our own flag: Windows can hide or bury it without telling us.
+            if (!this.lastShown || !win.isVisible()) {
+                win.showInactive();
+                this.raiseOverlay(win);
+                this.lastShown = true;
+                plog("badges shown: " + cells.length + " cells, frame " + payload.width + "x" + payload.height + ", visible=" + win.isVisible());
+                setTimeout(() => this.selfCheck(win), 1200);
+            }
+            else if (now - this.lastAssert > 1500) {
+                this.raiseOverlay(win);
+            }
         }
-        else if (!cells.length && this.lastShown) {
-            win.hide();
-            this.lastShown = false;
+        else if (this.lastShown && !this.hideTimer) {
+            // Hide after a short run of empty frames, so one flickering frame does not blink the badges.
+            this.hideTimer = setTimeout(() => {
+                this.hideTimer = null;
+                if (this.overlay === win && !win.isDestroyed() && this.lastShown && !this.latestHasCells) {
+                    win.hide();
+                    this.lastShown = false;
+                    plog("badges hidden");
+                }
+            }, 1200);
+        }
+    }
+    // One-off proof that the overlay really painted: the page has badge nodes and the compositor produced pixels.
+    async selfCheck(win) {
+        try {
+            if (win.isDestroyed() || !this.lastShown)
+                return;
+            const nodes = await win.webContents.executeJavaScript("[...document.querySelectorAll('.badge')].filter(function (n) { return n.style.display === 'block'; }).length");
+            const image = await win.webContents.capturePage();
+            const bitmap = image.toBitmap();
+            let painted = 0;
+            for (let i = 3; i < bitmap.length; i += 4)
+                if (bitmap[i] > 0)
+                    painted++;
+            plog("self-check: visible=" + win.isVisible() + " badgeNodes=" + nodes + " paintedPixels=" + painted + " bounds=" + JSON.stringify(win.getBounds()));
+        }
+        catch (error) {
+            plog("self-check failed: " + (error && error.message));
         }
     }
     stop() {

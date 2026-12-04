@@ -77,7 +77,7 @@
     if (st.state !== "running") return "Starting...";
     const kinds = (st.panels || []).map((p) => p.kind === "quad" ? "quad stash" : p.kind === "special" ? "special stash tab" : p.kind);
     if (!kinds.length) return "Ready. Open your inventory or stash in the game.";
-    return "Reading: " + kinds.join(" + ") + " \u00b7 " + st.cells + " priced \u00b7 " + st.ms + " ms per frame.";
+    return "Reading: " + kinds.join(" + ") + " \u00b7 " + st.cells + " priced \u00b7 " + st.ms + " ms per frame" + (st.cells ? (s.layer ? " \u00b7 badge layer is on screen." : " \u00b7 badge layer is NOT on screen.") : ".");
   }
   function paint(s) {
     if (!card) return;

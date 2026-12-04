@@ -574,6 +574,7 @@ function runOpenToolWindow(id) {
         resizable: false,
         show: false,
         skipTaskbar: true,
+        type: 'toolbar',
         alwaysOnTop: true,
         focusable: true,
         hasShadow: false,
