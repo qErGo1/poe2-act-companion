@@ -568,10 +568,13 @@ function runOpenToolWindow(id) {
         height: spec.height,
         frame: false,
         transparent: true,
+        thickFrame: false,
+        roundedCorners: false,
         resizable: false,
         show: false,
         skipTaskbar: true,
         alwaysOnTop: true,
+        focusable: true,
         hasShadow: false,
         backgroundColor: '#00000000',
         autoHideMenuBar: true,
@@ -594,8 +597,14 @@ function runOpenToolWindow(id) {
         if (windows[id] === win) delete windows[id];
     });
     const page = (0, runtime_paths_1.resolveRuntimePath)('dist', 'tools.html');
+    win.once('ready-to-show', () => {
+        if (!win.isDestroyed()) win.setBackgroundColor('#00000000');
+    });
     void win.loadFile(page, { search: `?tool=${encodeURIComponent(id)}` }).then(() => {
-        if (!win.isDestroyed()) win.showInactive();
+        if (!win.isDestroyed()) {
+            win.setBackgroundColor('#00000000');
+            win.showInactive();
+        }
     });
 }
 function runCloseToolWindow(id) {
@@ -676,7 +685,6 @@ function runRefreshTrayMenu() {
             submenu: [
                 { label: 'Compass', click: () => this.openToolWindow('compass') },
                 { label: 'Zone lap', click: () => this.openToolWindow('lap') },
-                { label: 'Divine rate', click: () => this.openToolWindow('rate') },
                 { label: 'Prices', click: () => this.openToolWindow('prices') },
                 { label: 'Loot pile', click: () => this.openToolWindow('pile') },
                 { label: 'Price drift', click: () => this.openToolWindow('drift') }

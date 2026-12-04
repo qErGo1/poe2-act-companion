@@ -757,6 +757,32 @@ function runRegisterIpc() {
         this.openToolWindow('compass');
         return this.getSnapshot();
     });
+    electron_1.ipcMain.handle('app:get-divine-rate', async () => {
+        const now = Date.now();
+        if (this.divineRateCache && now - this.divineRateCache.at < 10 * 60 * 1000) {
+            return this.divineRateCache;
+        }
+        let league = 'Forbidden Rites';
+        let chaosPerDivine = null;
+        try {
+            const list = await fetch('https://poe.ninja/poe2/api/economy/leagues', { headers: { Accept: 'application/json' } }).then((response) => response.json());
+            const found = (list || []).map((row) => row.name || '').find((name) => name && !/^(standard|hardcore)$/i.test(name) && !/^hc\b/i.test(name));
+            if (found)
+                league = found;
+            const url = new URL('https://poe.ninja/poe2/api/economy/exchange/current/overview');
+            url.searchParams.set('league', league);
+            url.searchParams.set('type', 'Currency');
+            const page = await fetch(url, { headers: { Accept: 'application/json' } }).then((response) => response.json());
+            const chaos = (page.lines || []).find((line) => line.id === 'chaos');
+            if (typeof chaos?.primaryValue === 'number' && chaos.primaryValue > 0)
+                chaosPerDivine = 1 / chaos.primaryValue;
+        }
+        catch {
+            /* keep the last value */
+        }
+        this.divineRateCache = { at: now, league, chaosPerDivine };
+        return this.divineRateCache;
+    });
     electron_1.ipcMain.handle('app:open-tool', async (_event, id) => {
         this.openToolWindow(id);
         return this.getSnapshot();

@@ -17,6 +17,13 @@ document.getElementById("title").textContent = TITLES[tool] || "Tool";
 document.getElementById("x").addEventListener("click", () => {
   if (typeof api.closeTool === "function") api.closeTool(tool);
 });
+document.body.classList.add("is-idle");
+document.body.addEventListener("pointerenter", () => document.body.classList.remove("is-idle"));
+document.body.addEventListener("pointerleave", () => document.body.classList.add("is-idle"));
+function applyTheme() {
+  const theme = snap && snap.config && snap.config.theme;
+  document.body.classList.toggle("theme-classic", theme === "classic");
+}
 
 function loadState() {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
@@ -123,6 +130,7 @@ function layoutLine(guide, rawName) {
   return "";
 }
 function renderCompass() {
+  applyTheme();
   const guide = snap && (snap.currentGuideEntry || (snap.currentZone && snap.currentZone.guide)) || null;
   const zone = (snap && snap.currentZone && snap.currentZone.rawZoneName) || (guide && (guide.zone_ru || guide.zone_en)) || "Zone not detected";
   const line = layoutLine(guide, zone);
@@ -153,9 +161,19 @@ function onZone() {
   } else if (lap.frozenAt) {
     lap = { ...lap, started: lap.started + (Date.now() - lap.frozenAt), frozenAt: null };
   }
-  if (tool === "lap") {
-    body.innerHTML = `<p class="big">${lap ? clock(elapsed(lap)) : "—"}</p><p class="hint">${esc(name || "Waiting for a zone")}</p>`;
+  if (tool === "lap") renderLap();
+}
+function renderLap() {
+  applyTheme();
+  const live = snap && snap.zoneLap;
+  let ms = 0;
+  let name = "Waiting for a zone";
+  if (live && live.name) {
+    name = live.name;
+    const end = live.frozenAt || Date.now();
+    ms = Math.max(0, end - (live.startedAt || end));
   }
+  body.innerHTML = '<p class="big">' + clock(ms) + '</p><p class="hint">' + esc(name) + '</p>';
 }
 
 async function pullBook(force) {
@@ -258,7 +276,7 @@ function renderPile() {
   const hours = state.sessionStart ? Math.max(1 / 60, (Date.now() - state.sessionStart) / 3600000) : 0;
   body.innerHTML = `
     <p class="big">${num(divine)} div</p>
-    <p class="hint">${hours && rows.length ? `${num(divine / hours)} div / hour` : "Click a price to count a drop."}</p>
+    <p class="hint">${hours && rows.length ? `${num(divine / hours)} div / hour` : "Example: click Divine twice in Prices, then three Chaos. This pile adds 2 divine plus 3 chaos, and div/hour is that total divided by the time since the first click."}</p>
     <div class="row"><button type="button" class="btn" id="clear">Clear</button></div>`;
   document.getElementById("clear").onclick = () => {
     const next = loadState();
@@ -307,7 +325,7 @@ async function renderFilter() {
 
 function boot() {
   if (tool === "compass") renderCompass();
-  if (tool === "lap") onZone();
+  if (tool === "lap") renderLap();
   if (tool === "rate") void pullBook(false).then(renderRate);
   if (tool === "prices") void pullBook(false).then(() => renderPrices(false));
   if (tool === "pile") renderPile();
@@ -321,10 +339,22 @@ if (typeof api.getSnapshot === "function") {
 if (typeof api.onStateChanged === "function") {
   api.onStateChanged((next) => {
     snap = next;
+    applyTheme();
     if (tool === "compass") renderCompass();
-    if (tool === "lap") onZone();
+    if (tool === "lap") renderLap();
   });
 }
+setInterval(() => {
+  if ((tool === "compass" || tool === "lap") && typeof api.getSnapshot === "function") {
+    api.getSnapshot().then((next) => {
+      snap = next;
+      if (tool === "compass") renderCompass();
+      if (tool === "lap") renderLap();
+    });
+  } else if (tool === "lap") {
+    renderLap();
+  }
+}, 500);
 window.addEventListener("storage", () => {
   if (tool === "pile") renderPile();
   if (tool === "drift") renderDrift();
