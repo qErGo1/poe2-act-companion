@@ -1,8 +1,8 @@
-# POE2 Act Companion Overlay 0.7.1
+# POE2 Act Companion Overlay 0.7.2
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v0.7.1](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.7.1)
+Release: [v0.7.2](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.7.2)
 
 ## Overlay
 
@@ -60,6 +60,7 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 - Under 1 chaos: exalted, for example `7 ex`.
 - From 1 chaos up to under 1 divine: chaos, for example `12.5c`.
 - 1 divine or more: divine, for example `2.3 div`.
+- A currency is never priced in itself. Divine Orb shows in chaos (`11.3c`), Chaos Orb in exalted (`36 ex`), and Exalted Orb is `1 ex`.
 - 100 or more is a whole number. From 1 to 100 there is one decimal. Under 1 there are two. Trailing zeros are dropped. A value too small to show is `<0.1 ex`, never `0.00`.
 - The chaos and exalted rates come from the same poe.ninja book as the prices.
 
@@ -79,7 +80,7 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 
 ### Loot pile
 
-- Sign in to pathofexile.com opens a pathofexile.com login window inside the app. Log in there, including the Cloudflare check if it shows. The app picks up the `POESESSID` cookie, checks it with pathofexile.com, saves it, and closes the window. No dev tools needed.
+- Sign in to pathofexile.com opens a pathofexile.com login window inside the app. Log in there. The Cloudflare check on pathofexile.com usually passes by itself in a few seconds; if it shows a checkbox, tick it once. The app picks up the `POESESSID` cookie, checks it with pathofexile.com, saves it, and closes the window. No dev tools needed.
 - The button is in the Loot pile popup, in Settings (Path of Exile account), and in the tray menu.
 - The login window keeps its own cookie store, so later sign-ins are usually one click.
 - Fallback: the app still tries a `POESESSID` saved by Chrome, Edge, Brave, or Firefox. Paste instead lets you enter the cookie by hand.
@@ -95,6 +96,11 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 - Next zone is shown in the overlay language.
 - Covered layouts include the Act 1 and Act 2 areas that were taken from the Mobalytics pages (Clearfell, Grelwood, Red Vale, Grim Tangle, the cemeteries, Hunting Grounds, Freythorn, Ogham, Vastiri, and the others in that set).
 - An area without a stored layout shows the zone name and the guide objective instead of a direction.
+
+## Fixed in 0.7.2
+
+- The sign-in window no longer loops on Cloudflare's "Performing security verification" page. The window now uses the app's real browser identity instead of pretending to be Chrome, and the check passes.
+- Divine Orb is priced in chaos and Chaos Orb in exalted, not in themselves.
 
 ## New in 0.7.1
 

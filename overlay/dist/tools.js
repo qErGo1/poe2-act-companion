@@ -44,10 +44,10 @@ function num(value) {
   if (value >= 10) return value.toFixed(1);
   return value.toFixed(2);
 }
-function price(divine, book) {
+function price(divine, book, itemId) {
   const format = window.poePriceFormat;
   if (!format) return num(divine) + " div";
-  return format.formatPrice(divine, format.ratesFromBook(book || loadState().book));
+  return format.formatPrice(divine, format.ratesFromBook(book || loadState().book), itemId);
 }
 function clock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -313,7 +313,7 @@ function renderPrices() {
   const book = loadState().book;
   const chosen = tracked(book);
   const cells = chosen.map((item) => {
-    const unit = price(item.divine, book);
+    const unit = price(item.divine, book, item.id);
     return `<li><div class="cell"><span class="price">${unit}</span><span class="name">${esc(item.name)}</span></div></li>`;
   }).join("");
   body.innerHTML = `<ul class="cells">${cells || `<li class="hint">Waiting for poe.ninja.</li>`}</ul>
@@ -349,7 +349,7 @@ function renderPicker() {
     groups.get(item.category).push(item);
   }
   const blocks = [...groups.entries()].map(([category, rows]) => {
-    const boxes = rows.map((item) => `<label class="pick"><input type="checkbox" data-id="${esc(item.id)}"${selected.has(item.id) ? " checked" : ""}><span>${esc(item.name)}</span><span class="pick-price">${esc(price(item.divine, book))}</span></label>`).join("");
+    const boxes = rows.map((item) => `<label class="pick"><input type="checkbox" data-id="${esc(item.id)}"${selected.has(item.id) ? " checked" : ""}><span>${esc(item.name)}</span><span class="pick-price">${esc(price(item.divine, book, item.id))}</span></label>`).join("");
     return `<section class="pick-group" data-group="${esc(category)}"><h2>${esc(category)}</h2><div class="pick-grid">${boxes}</div></section>`;
   }).join("");
   body.className = "picker";
@@ -440,10 +440,10 @@ function renderDrift() {
   for (const item of state.book?.items || []) {
     if (!prev[item.id] || !now[item.id]) continue;
     const pct = ((now[item.id] - prev[item.id]) / prev[item.id]) * 100;
-    if (Math.abs(pct) >= 8) rows.push({ name: item.name, pct, now: now[item.id] });
+    if (Math.abs(pct) >= 8) rows.push({ id: item.id, name: item.name, pct, now: now[item.id] });
   }
   rows.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
-  body.innerHTML = rows.slice(0, 4).map((row) => `<p class="trend"><span>${esc(row.name)} <span class="muted">${esc(price(row.now, state.book))}</span></span><span class="${row.pct >= 0 ? "up" : "down"}">${row.pct >= 0 ? "+" : ""}${row.pct.toFixed(0)}%</span></p>`).join("")
+  body.innerHTML = rows.slice(0, 4).map((row) => `<p class="trend"><span>${esc(row.name)} <span class="muted">${esc(price(row.now, state.book, row.id))}</span></span><span class="${row.pct >= 0 ? "up" : "down"}">${row.pct >= 0 ? "+" : ""}${row.pct.toFixed(0)}%</span></p>`).join("")
     || `<p class="hint">Nothing has moved 8% or more.</p>`;
 }
 

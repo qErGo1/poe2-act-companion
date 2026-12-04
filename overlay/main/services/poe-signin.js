@@ -10,17 +10,11 @@ function isPoeDomain(domain) {
     const host = String(domain || "").replace(/^\./, "").toLowerCase();
     return host === "pathofexile.com" || host.endsWith(".pathofexile.com");
 }
-function chromeUserAgent() {
-    // Electron's own user agent minus the Electron and app tokens, so the site sees plain Chrome.
-    return electron_1.app.userAgentFallback
-        .replace(/\s*Electron\/\S+/i, "")
-        .replace(/\s*poe2-act-companion-overlay\/\S+/i, "")
-        .replace(/\s*POE2 Act Companion Overlay\/\S+/i, "");
-}
 function poeSession() {
-    const ses = electron_1.session.fromPartition(PARTITION);
-    ses.setUserAgent(chromeUserAgent());
-    return ses;
+    // No user agent override. Cloudflare's check on pathofexile.com loops forever when the
+    // page claims to be Chrome: the Turnstile frame still reports Electron's real agent and
+    // Electron's Chromium build does not look like Google Chrome. The real agent passes.
+    return electron_1.session.fromPartition(PARTITION);
 }
 async function readPartitionSession() {
     try {
@@ -134,4 +128,4 @@ function openSignIn(options) {
     pending = state;
     return state.promise;
 }
-module.exports = { openSignIn, readPartitionSession, clearPartitionSession, isPoeDomain, chromeUserAgent, PARTITION, LOGIN_URL };
+module.exports = { openSignIn, readPartitionSession, clearPartitionSession, isPoeDomain, PARTITION, LOGIN_URL };

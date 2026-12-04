@@ -13,17 +13,26 @@
     if (value >= 0.1) return trim(value.toFixed(2));
     return "<0.1";
   }
-  function formatPrice(divine, rates) {
+  // A currency is never priced in itself: Divine Orb shows in chaos, Chaos Orb in exalted.
+  const OWN_UNIT = { "Currency:divine": "div", "Currency:chaos": "c" };
+  function unitFor(itemId) {
+    const key = String(itemId || "");
+    return OWN_UNIT[key] || OWN_UNIT["Currency:" + key.replace(/^Currency:/i, "").toLowerCase()] || "";
+  }
+  // itemId is optional; pass it for a single item's price so its own unit is skipped.
+  function formatPrice(divine, rates, itemId) {
     const value = Number(divine);
     if (!Number.isFinite(value)) return "\u2014";
-    if (value < 0) return "-" + formatPrice(-value, rates);
+    if (value < 0) return "-" + formatPrice(-value, rates, itemId);
     if (value === 0) return "0";
     const chaos = rates && rates.chaos > 0 ? rates.chaos : null;
     const exalted = rates && rates.exalted > 0 ? rates.exalted : null;
-    if (value >= 1 || (!chaos && !exalted)) return amount(value) + " div";
-    if (chaos && value >= chaos) return amount(value / chaos) + "c";
+    const own = unitFor(itemId);
+    if ((value >= 1 && own !== "div") || (!chaos && !exalted)) return amount(value) + " div";
+    if (chaos && value >= chaos && own !== "c") return amount(value / chaos) + "c";
     if (exalted) return amount(value / exalted) + " ex";
-    return amount(value / chaos) + "c";
+    if (chaos) return amount(value / chaos) + "c";
+    return amount(value) + " div";
   }
   function ratesFromBook(book) {
     if (!book) return null;
