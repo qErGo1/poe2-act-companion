@@ -783,6 +783,52 @@ function runRegisterIpc() {
         this.divineRateCache = { at: now, league, chaosPerDivine };
         return this.divineRateCache;
     });
+    electron_1.ipcMain.handle('app:move-resize-overlay', async (_event, bounds) => {
+        const targetWindow = this.overlayWindow;
+        if (!targetWindow || targetWindow.isDestroyed() || !bounds)
+            return false;
+        const currentBounds = targetWindow.getBounds();
+        const nextBounds = this.normalizeOverlayBoundsForMode({
+            x: Number(bounds.x) || currentBounds.x,
+            y: Number(bounds.y) || currentBounds.y,
+            width: Number(bounds.width) || currentBounds.width,
+            height: Number(bounds.height) || currentBounds.height
+        }, this.overlayMode, this.config.overlayDensity);
+        this.applyOverlayWindowBounds('manualResize', nextBounds);
+        this.persistOverlayBoundsForCurrentState(targetWindow.getBounds());
+        return true;
+    });
+    electron_1.ipcMain.handle('app:resize-tool', async (event, bounds) => {
+        const win = electron_1.BrowserWindow.fromWebContents(event.sender);
+        if (!win || win.isDestroyed() || !bounds)
+            return false;
+        const current = win.getBounds();
+        const next = {
+            x: Math.round(Number(bounds.x) || current.x),
+            y: Math.round(Number(bounds.y) || current.y),
+            width: Math.max(180, Math.round(Number(bounds.width) || current.width)),
+            height: Math.max(90, Math.round(Number(bounds.height) || current.height))
+        };
+        win.setBounds(next);
+        const tools = this.toolWindows || {};
+        for (const id of Object.keys(tools)) {
+            if (tools[id] === win)
+                this.toolBounds[id] = next;
+        }
+        return true;
+    });
+    const stash_service_1 = require("./services/stash-service");
+    electron_1.ipcMain.handle('app:stash-status', async () => (0, stash_service_1.publicStatus)(electron_1.app));
+    electron_1.ipcMain.handle('app:stash-save', async (_event, session) => (0, stash_service_1.saveSessionId)(electron_1.app, session));
+    electron_1.ipcMain.handle('app:stash-reset', async () => (0, stash_service_1.resetBaseline)(electron_1.app));
+    electron_1.ipcMain.handle('app:stash-scan', async () => {
+        try {
+            return await (0, stash_service_1.scanStash)(electron_1.app);
+        }
+        catch (error) {
+            return { ok: false, message: error instanceof Error ? error.message : "Could not read the stash." };
+        }
+    });
     electron_1.ipcMain.handle('app:open-tool', async (_event, id) => {
         this.openToolWindow(id);
         return this.getSnapshot();

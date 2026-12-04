@@ -14,6 +14,7 @@ exports.runGetUiPreferencesSnapshot = runGetUiPreferencesSnapshot;
 exports.runClearBroadcastTimer = runClearBroadcastTimer;
 exports.runFlushBroadcastState = runFlushBroadcastState;
 exports.runBroadcastState = runBroadcastState;
+exports.runWatchGameProcess = runWatchGameProcess;
 const checklist_1 = require("../shared/checklist");
 const app_environment_1 = require("./app-environment");
 function runClearMissedWarning() {
@@ -145,10 +146,10 @@ function runSetLogStatus(status, message) {
 }
 
 function touchZoneLap() {
-    const zone = this.currentZone || {};
-    const name = zone.rawZoneName || "";
-    const kind = zone.sceneKind;
-    const play = Boolean(name) && kind !== "town" && kind !== "login" && kind !== "unknown";
+    const game = this.gameRunning === true;
+    const name = game ? (this.liveZoneName || "") : "";
+    const kind = game ? (this.liveSceneKind || "") : "closed";
+    const play = game && Boolean(name) && kind === "gameplay";
     const now = Date.now();
     if (!this.zoneLapState) {
         this.zoneLapState = { name: "", startedAt: 0, frozenAt: 0 };
@@ -168,10 +169,13 @@ function touchZoneLap() {
         lap.frozenAt = 0;
     }
     return {
-        name: lap.name,
+        name: play ? lap.name : "",
         startedAt: lap.startedAt,
         frozenAt: lap.frozenAt || 0,
-        running: Boolean(play && lap.name)
+        running: Boolean(play && lap.name),
+        gameRunning: game,
+        sceneKind: kind,
+        place: !game ? "" : name
     };
 }
 function runGetSnapshot() {
@@ -291,5 +295,37 @@ function runBroadcastState() {
     this.broadcastTimer = setTimeout(() => {
         this.flushBroadcastState();
     }, app_environment_1.BROADCAST_THROTTLE_MS);
+}
+function runWatchGameProcess() {
+    const node_child_process_1 = require("node:child_process");
+    const names = ["PathOfExile", "PathOfExile2", "PathOfExileSteam", "PathOfExile_x64", "PathOfExile_x64Steam"];
+    const poll = () => {
+        node_child_process_1.execFile("tasklist", ["/FO", "CSV", "/NH"], { windowsHide: true, timeout: 4000 }, (error, stdout) => {
+            const text = String(stdout || "");
+            const running = !error && names.some((name) => text.toLowerCase().includes(name.toLowerCase()));
+            const was = this.gameRunning === true;
+            if (running === was && this.gameSeenOnce)
+                return;
+            this.gameRunning = running;
+            if (!running) {
+                this.liveZoneName = "";
+                this.liveSceneKind = "closed";
+            }
+            else if (!was) {
+                if (!this.gameSeenOnce) {
+                    this.liveZoneName = this.currentZone?.rawZoneName || "";
+                    this.liveSceneKind = this.currentZone?.sceneKind || "";
+                }
+                else {
+                    this.liveZoneName = "";
+                    this.liveSceneKind = "waiting";
+                }
+            }
+            this.gameSeenOnce = true;
+            this.broadcastState();
+        });
+    };
+    poll();
+    this.gameWatchTimer = setInterval(poll, 3000);
 }
 //# sourceMappingURL=app-state-controller.js.map

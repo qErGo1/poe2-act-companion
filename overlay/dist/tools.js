@@ -10,7 +10,7 @@ const TITLES = {
   drift: "Price drift",
   filter: "Loot filter"
 };
-const TYPES = ["Currency", "Fragments", "Essences", "Runes", "SoulCores", "UncutGems"];
+const TYPES = ["Currency", "Fragments", "Essences", "Runes", "SoulCores", "UncutGems", "LineageSupportGems", "Omens", "Expedition", "Ritual", "Delirium", "Breach", "Abyss", "Ultimatum"];
 const STAPLES = ["chaos orb", "divine orb", "exalted orb", "orb of annulment", "orb of alchemy", "regal orb"];
 
 document.getElementById("title").textContent = TITLES[tool] || "Tool";
@@ -131,8 +131,17 @@ function layoutLine(guide, rawName) {
 }
 function renderCompass() {
   applyTheme();
+  const live = snap && snap.zoneLap;
+  if (!live || !live.gameRunning) {
+    body.innerHTML = '<p class="big">Game is not running</p><p class="hint">Direction appears when Path of Exile 2 is open and you are in a zone.</p>';
+    return;
+  }
+  if (!live.place || live.sceneKind === "waiting" || live.sceneKind === "closed") {
+    body.innerHTML = '<p class="big">Not in a zone</p><p class="hint">Enter a location and this will follow the log.</p>';
+    return;
+  }
   const guide = snap && (snap.currentGuideEntry || (snap.currentZone && snap.currentZone.guide)) || null;
-  const zone = (snap && snap.currentZone && snap.currentZone.rawZoneName) || (guide && (guide.zone_ru || guide.zone_en)) || "Zone not detected";
+  const zone = live.place;
   const line = layoutLine(guide, zone);
   const next = (guide && (guide.next_zone_ru || guide.next_zone_en)) || "";
   body.innerHTML = '<p class="big">' + esc(zone) + '</p>'
@@ -166,14 +175,18 @@ function onZone() {
 function renderLap() {
   applyTheme();
   const live = snap && snap.zoneLap;
-  let ms = 0;
-  let name = "Waiting for a zone";
-  if (live && live.name) {
-    name = live.name;
-    const end = live.frozenAt || Date.now();
-    ms = Math.max(0, end - (live.startedAt || end));
+  if (!live || !live.gameRunning) {
+    body.innerHTML = '<p class="big">\u2014</p><p class="hint">Game is not running</p>';
+    return;
   }
-  body.innerHTML = '<p class="big">' + clock(ms) + '</p><p class="hint">' + esc(name) + '</p>';
+  if (!live.running) {
+    const where = live.sceneKind === "town" ? "In town: " + live.place : "In game, not in a zone";
+    body.innerHTML = '<p class="big">\u2014</p><p class="hint">' + esc(where) + '</p>';
+    return;
+  }
+  const end = live.frozenAt || Date.now();
+  const ms = Math.max(0, end - (live.startedAt || end));
+  body.innerHTML = '<p class="big">' + clock(ms) + '</p><p class="hint">' + esc(live.place || live.name) + '</p>';
 }
 
 async function pullBook(force) {
@@ -254,37 +267,80 @@ function renderRate(book) {
   document.getElementById("refresh").onclick = () => { void pullBook(true).then(renderRate); };
 }
 
-function renderPrices(pop) {
+function renderPrices() {
   const book = loadState().book;
-  const cells = staples(book).map((item) => {
+  const chosen = tracked(book);
+  const cells = chosen.map((item) => {
     const unit = item.chaos != null && item.chaos < 80 ? `${num(item.chaos)}c` : `${num(item.divine)}d`;
-    return `<li><button type="button" class="cell" data-id="${esc(item.id)}">${pop === item.id ? `<span class="bubble">+1</span>` : ""}<span class="price">${unit}</span><span class="name">${esc(item.name)}</span></button></li>`;
+    return `<li><div class="cell"><span class="price">${unit}</span><span class="name">${esc(item.name)}</span></div></li>`;
   }).join("");
-  body.innerHTML = `<ul class="cells">${cells || `<li class="hint">Waiting for poe.ninja.</li>`}</ul>`;
-  body.querySelectorAll("[data-id]").forEach((node) => {
-    node.onclick = () => {
-      const item = (book?.items || []).find((row) => row.id === node.dataset.id);
-      if (item) addPile(item);
+  body.innerHTML = `<ul class="cells">${cells || `<li class="hint">Waiting for poe.ninja.</li>`}</ul>
+    <div class="row"><button type="button" class="btn" id="choose">Choose items</button></div>`;
+  document.getElementById("choose").onclick = () => api.openTool?.("picker");
+}
+function tracked(book) {
+  const ids = loadState().tracked || [];
+  const items = book?.items || [];
+  if (!ids.length) return staples(book);
+  return ids.map((id) => items.find((item) => item.id === id)).filter(Boolean);
+}
+function renderPicker() {
+  const book = loadState().book;
+  const items = book?.items || [];
+  const selected = new Set(loadState().tracked || []);
+  const groups = new Map();
+  for (const item of items) {
+    if (!groups.has(item.category)) groups.set(item.category, []);
+    groups.get(item.category).push(item);
+  }
+  const blocks = [...groups.entries()].map(([category, rows]) => {
+    const boxes = rows.map((item) => `<label class="pick"><input type="checkbox" data-id="${esc(item.id)}"${selected.has(item.id) ? " checked" : ""}><span>${esc(item.name)}</span></label>`).join("");
+    return `<section class="pick-group"><h2>${esc(category)}</h2><div class="pick-grid">${boxes}</div></section>`;
+  }).join("");
+  body.className = "picker";
+  body.innerHTML = '<input id="filter" class="search" placeholder="Search currency, runes, omens..."><div class="picker-list">' + (blocks || '<p class="hint">Waiting for poe.ninja.</p>') + '</div>';
+  const filter = document.getElementById("filter");
+  filter.oninput = () => {
+    const query = filter.value.trim().toLowerCase();
+    body.querySelectorAll(".pick").forEach((node) => {
+      node.hidden = query && !node.textContent.toLowerCase().includes(query);
+    });
+  };
+  body.querySelectorAll("input[data-id]").forEach((node) => {
+    node.onchange = () => {
+      const state = loadState();
+      const next = new Set(state.tracked || []);
+      if (node.checked) next.add(node.dataset.id);
+      else next.delete(node.dataset.id);
+      saveState({ ...state, tracked: [...next] });
     };
   });
 }
 
 function renderPile() {
-  const state = loadState();
-  const rows = Object.values(state.pile || {});
-  const divine = rows.reduce((sum, row) => sum + row.count * (row.divine || 0), 0);
-  const hours = state.sessionStart ? Math.max(1 / 60, (Date.now() - state.sessionStart) / 3600000) : 0;
-  body.innerHTML = `
-    <p class="big">${num(divine)} div</p>
-    <p class="hint">${hours && rows.length ? `${num(divine / hours)} div / hour` : "Example: click Divine twice in Prices, then three Chaos. This pile adds 2 divine plus 3 chaos, and div/hour is that total divided by the time since the first click."}</p>
-    <div class="row"><button type="button" class="btn" id="clear">Clear</button></div>`;
-  document.getElementById("clear").onclick = () => {
-    const next = loadState();
-    next.pile = {};
-    next.sessionStart = null;
-    saveState(next);
-    renderPile();
+  body.innerHTML = '<p class="hint">Reading the stash...</p>';
+  const paint = (status) => {
+    if (!status || status.needsSession || status.hasSession === false) {
+      body.innerHTML = '<p class="hint">Paste the POESESSID from your browser. It stays on this PC and is sent only to pathofexile.com to price the stash.</p><input id="session" class="search" type="password" placeholder="POESESSID"><div class="row"><button type="button" class="btn" id="save">Save and scan</button></div>';
+      document.getElementById("save").onclick = async () => {
+        await api.stashSave?.(document.getElementById("session").value);
+        const result = await api.stashScan?.();
+        paint(result);
+      };
+      return;
+    }
+    if (status.ok === false && status.message) {
+      body.innerHTML = '<p class="hint">' + esc(status.message) + '</p><div class="row"><button type="button" class="btn" id="again">Try again</button></div>';
+      document.getElementById("again").onclick = () => renderPile();
+      return;
+    }
+    const gain = Number(status.gain) || 0;
+    body.innerHTML = '<p class="big">' + num(gain) + ' div</p><p class="hint">' + num(status.perHour || 0) + ' div / hour since the session started. Stash is ' + num(status.divine || 0) + ' div. Gear is ignored.</p><div class="row"><button type="button" class="btn" id="scan">Scan now</button><button type="button" class="btn" id="reset">New session</button></div>';
+    document.getElementById("scan").onclick = () => renderPile();
+    document.getElementById("reset").onclick = async () => { await api.stashReset?.(); renderPile(); };
   };
+  const scan = api.stashScan ? api.stashScan() : Promise.resolve({ needsSession: true });
+  scan.then(paint).catch((error) => paint({ ok: false, message: error.message }));
 }
 
 function renderDrift() {
@@ -327,7 +383,8 @@ function boot() {
   if (tool === "compass") renderCompass();
   if (tool === "lap") renderLap();
   if (tool === "rate") void pullBook(false).then(renderRate);
-  if (tool === "prices") void pullBook(false).then(() => renderPrices(false));
+  if (tool === "prices") void pullBook(false).then(() => renderPrices());
+  if (tool === "picker") void pullBook(false).then(renderPicker);
   if (tool === "pile") renderPile();
   if (tool === "drift") void pullBook(false).then(renderDrift);
   if (tool === "filter") void renderFilter();
@@ -359,4 +416,34 @@ window.addEventListener("storage", () => {
   if (tool === "pile") renderPile();
   if (tool === "drift") renderDrift();
 });
+function installResize() {
+  const card = document.querySelector(".card");
+  if (!card || card.querySelector(".grip")) return;
+  for (const edge of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
+    const node = document.createElement("div");
+    node.className = "grip " + edge;
+    node.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      const origin = { x: event.screenX, y: event.screenY, left: window.screenX, top: window.screenY, width: window.outerWidth, height: window.outerHeight };
+      const move = (ev) => {
+        const dx = ev.screenX - origin.x;
+        const dy = ev.screenY - origin.y;
+        const next = { x: origin.left, y: origin.top, width: origin.width, height: origin.height };
+        if (edge.includes("e")) next.width = origin.width + dx;
+        if (edge.includes("s")) next.height = origin.height + dy;
+        if (edge.includes("w")) { next.x = origin.left + dx; next.width = origin.width - dx; }
+        if (edge.includes("n")) { next.y = origin.top + dy; next.height = origin.height - dy; }
+        api.resizeTool?.(next);
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    });
+    card.appendChild(node);
+  }
+}
+installResize();
 boot();
