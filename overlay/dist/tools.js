@@ -44,6 +44,11 @@ function num(value) {
   if (value >= 10) return value.toFixed(1);
   return value.toFixed(2);
 }
+function price(divine, book) {
+  const format = window.poePriceFormat;
+  if (!format) return num(divine) + " div";
+  return format.formatPrice(divine, format.ratesFromBook(book || loadState().book));
+}
 function clock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(s / 3600);
@@ -261,7 +266,12 @@ async function pullBook(force) {
       });
     }
   });
-  const book = { at: Date.now(), league, chaosPerDivine, items };
+  const exaltedLine = (pages[0].lines || []).find((line) => line.id === "exalted");
+  const rates = {
+    chaos: chaosDivine > 0 ? chaosDivine : null,
+    exalted: typeof exaltedLine?.primaryValue === "number" && exaltedLine.primaryValue > 0 ? exaltedLine.primaryValue : null
+  };
+  const book = { at: Date.now(), league, chaosPerDivine, rates, items };
   const snaps = state.snaps || [];
   const last = [...snaps].reverse().find((row) => row.league === league);
   if (!last || Date.now() - last.at >= 3 * 60 * 60 * 1000) {
@@ -293,8 +303,8 @@ function addPile(item) {
 function renderRate(book) {
   const rate = book?.chaosPerDivine;
   body.innerHTML = `
-    <p class="big">${rate ? num(rate) : "—"}</p>
-    <p class="hint">${esc(book?.league || "poe.ninja")}${book ? "" : " · no prices yet"}</p>
+    <p class="big">${rate ? num(rate) + "c" : "—"}</p>
+    <p class="hint">${esc(book?.league || "poe.ninja")}${book ? " · chaos per divine" : " · no prices yet"}${book?.rates?.exalted && book?.rates?.chaos ? " · 1c = " + num(book.rates.chaos / book.rates.exalted) + " ex" : ""}</p>
     <div class="row"><button type="button" class="btn" id="refresh">Refresh</button></div>`;
   document.getElementById("refresh").onclick = () => { void pullBook(true).then(renderRate); };
 }
@@ -303,7 +313,7 @@ function renderPrices() {
   const book = loadState().book;
   const chosen = tracked(book);
   const cells = chosen.map((item) => {
-    const unit = item.chaos != null && item.chaos < 80 ? `${num(item.chaos)}c` : `${num(item.divine)}d`;
+    const unit = price(item.divine, book);
     return `<li><div class="cell"><span class="price">${unit}</span><span class="name">${esc(item.name)}</span></div></li>`;
   }).join("");
   body.innerHTML = `<ul class="cells">${cells || `<li class="hint">Waiting for poe.ninja.</li>`}</ul>
@@ -339,7 +349,7 @@ function renderPicker() {
     groups.get(item.category).push(item);
   }
   const blocks = [...groups.entries()].map(([category, rows]) => {
-    const boxes = rows.map((item) => `<label class="pick"><input type="checkbox" data-id="${esc(item.id)}"${selected.has(item.id) ? " checked" : ""}><span>${esc(item.name)}</span></label>`).join("");
+    const boxes = rows.map((item) => `<label class="pick"><input type="checkbox" data-id="${esc(item.id)}"${selected.has(item.id) ? " checked" : ""}><span>${esc(item.name)}</span><span class="pick-price">${esc(price(item.divine, book))}</span></label>`).join("");
     return `<section class="pick-group" data-group="${esc(category)}"><h2>${esc(category)}</h2><div class="pick-grid">${boxes}</div></section>`;
   }).join("");
   body.className = "picker";
@@ -370,14 +380,35 @@ function renderPicker() {
 
 function renderPile() {
   body.innerHTML = '<p class="hint">Reading the stash...</p>';
+  const signIn = (label) => {
+    body.innerHTML = '<p class="hint">Opening the pathofexile.com sign-in window...</p>';
+    const run = api.stashSignIn ? api.stashSignIn() : Promise.resolve({ ok: false, needsSession: true, message: "Sign-in is not available." });
+    run.then((result) => paint(result, label)).catch((error) => paint({ ok: false, message: error.message }));
+  };
+  const askSession = (status) => {
+    const expired = Boolean(status && status.expired);
+    const title = expired ? "Session expired - Sign in" : "Sign in to pathofexile.com";
+    const note = status && status.cancelled
+      ? "The sign-in window was closed before the login finished."
+      : expired
+        ? "pathofexile.com no longer accepts the saved login."
+        : "Sign in once in the app window. The session stays on this PC and is sent only to pathofexile.com.";
+    body.innerHTML = '<p class="hint">' + esc(note) + '</p>'
+      + '<div class="row"><button type="button" class="btn" id="signin">' + esc(title) + '</button>'
+      + '<button type="button" class="btn" id="manual">Paste instead</button></div>'
+      + '<div id="paste" hidden><input id="session" class="search" type="password" placeholder="POESESSID" autocomplete="off"><div class="row"><button type="button" class="btn" id="save">Save and scan</button></div></div>';
+    document.getElementById("signin").onclick = () => signIn(title);
+    document.getElementById("manual").onclick = () => { document.getElementById("paste").hidden = false; };
+    document.getElementById("save").onclick = async () => {
+      await api.stashSave?.(document.getElementById("session").value);
+      document.getElementById("session").value = "";
+      const result = await api.stashScan?.();
+      paint(result);
+    };
+  };
   const paint = (status) => {
-    if (!status || status.needsSession || status.hasSession === false) {
-      body.innerHTML = '<p class="hint">No Path of Exile login was found in Chrome, Edge, Brave or Firefox. Paste the POESESSID from your browser. It stays on this PC.</p><input id="session" class="search" type="password" placeholder="POESESSID"><div class="row"><button type="button" class="btn" id="save">Save and scan</button></div>';
-      document.getElementById("save").onclick = async () => {
-        await api.stashSave?.(document.getElementById("session").value);
-        const result = await api.stashScan?.();
-        paint(result);
-      };
+    if (!status || status.needsSession || status.expired || status.hasSession === false || status.cancelled) {
+      askSession(status);
       return;
     }
     if (status.ok === false && status.message) {
@@ -385,11 +416,13 @@ function renderPile() {
       document.getElementById("again").onclick = () => renderPile();
       return;
     }
+    const book = loadState().book;
     const gain = Number(status.gain) || 0;
-    body.innerHTML = '<p class="big">' + num(gain) + ' div</p><p class="hint">' + num(status.perHour || 0) + ' div / hour since the session started. Stash is ' + num(status.divine || 0) + ' div. Gear is ignored.</p><div class="row"><button type="button" class="btn" id="scan">Scan now</button><button type="button" class="btn" id="reset">New session</button></div>';
+    body.innerHTML = '<p class="big">' + (gain > 0 ? "+" : "") + esc(price(gain, book)) + '</p><p class="hint">' + esc(price(status.perHour || 0, book)) + ' / hour since the session started. Stash is ' + esc(price(status.divine || 0, book)) + '. Gear is ignored.</p><div class="row"><button type="button" class="btn" id="scan">Scan now</button><button type="button" class="btn" id="reset">New session</button></div>';
     document.getElementById("scan").onclick = () => renderPile();
     document.getElementById("reset").onclick = async () => { await api.stashReset?.(); renderPile(); };
   };
+  if (!loadState().book) void pullBook(false).catch(() => {});
   const scan = api.stashScan ? api.stashScan() : Promise.resolve({ needsSession: true });
   scan.then(paint).catch((error) => paint({ ok: false, message: error.message }));
 }
@@ -407,10 +440,10 @@ function renderDrift() {
   for (const item of state.book?.items || []) {
     if (!prev[item.id] || !now[item.id]) continue;
     const pct = ((now[item.id] - prev[item.id]) / prev[item.id]) * 100;
-    if (Math.abs(pct) >= 8) rows.push({ name: item.name, pct });
+    if (Math.abs(pct) >= 8) rows.push({ name: item.name, pct, now: now[item.id] });
   }
   rows.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
-  body.innerHTML = rows.slice(0, 4).map((row) => `<p class="trend"><span>${esc(row.name)}</span><span class="${row.pct >= 0 ? "up" : "down"}">${row.pct >= 0 ? "+" : ""}${row.pct.toFixed(0)}%</span></p>`).join("")
+  body.innerHTML = rows.slice(0, 4).map((row) => `<p class="trend"><span>${esc(row.name)} <span class="muted">${esc(price(row.now, state.book))}</span></span><span class="${row.pct >= 0 ? "up" : "down"}">${row.pct >= 0 ? "+" : ""}${row.pct.toFixed(0)}%</span></p>`).join("")
     || `<p class="hint">Nothing has moved 8% or more.</p>`;
 }
 

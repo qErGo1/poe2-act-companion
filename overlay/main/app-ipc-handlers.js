@@ -769,6 +769,7 @@ function runRegisterIpc() {
         }
         let league = 'Forbidden Rites';
         let chaosPerDivine = null;
+        let exaltedPerChaos = null;
         try {
             const list = await fetch('https://poe.ninja/poe2/api/economy/leagues', { headers: { Accept: 'application/json' } }).then((response) => response.json());
             const found = (list || []).map((row) => row.name || '').find((name) => name && !/^(standard|hardcore)$/i.test(name) && !/^hc\b/i.test(name));
@@ -781,11 +782,14 @@ function runRegisterIpc() {
             const chaos = (page.lines || []).find((line) => line.id === 'chaos');
             if (typeof chaos?.primaryValue === 'number' && chaos.primaryValue > 0)
                 chaosPerDivine = 1 / chaos.primaryValue;
+            const exalted = (page.lines || []).find((line) => line.id === 'exalted');
+            if (typeof exalted?.primaryValue === 'number' && exalted.primaryValue > 0 && chaos?.primaryValue > 0)
+                exaltedPerChaos = chaos.primaryValue / exalted.primaryValue;
         }
         catch {
             /* keep the last value */
         }
-        this.divineRateCache = { at: now, league, chaosPerDivine };
+        this.divineRateCache = { at: now, league, chaosPerDivine, exaltedPerChaos };
         return this.divineRateCache;
     });
     electron_1.ipcMain.handle('app:move-resize-overlay', async (_event, bounds) => {
@@ -832,6 +836,22 @@ function runRegisterIpc() {
     electron_1.ipcMain.handle('app:stash-status', async () => (0, stash_service_1.publicStatus)(electron_1.app));
     electron_1.ipcMain.handle('app:stash-save', async (_event, session) => (0, stash_service_1.saveSessionId)(electron_1.app, session));
     electron_1.ipcMain.handle('app:stash-reset', async () => (0, stash_service_1.resetBaseline)(electron_1.app));
+    electron_1.ipcMain.handle('app:stash-signin', async () => {
+        try {
+            return await (0, stash_service_1.signInAndScan)(electron_1.app);
+        }
+        catch (error) {
+            return { ok: false, message: error instanceof Error ? error.message : "Could not read the stash." };
+        }
+    });
+    electron_1.ipcMain.handle('app:poe-signin', async () => {
+        try {
+            return await (0, stash_service_1.signInOnly)(electron_1.app);
+        }
+        catch {
+            return { ...(0, stash_service_1.publicStatus)(electron_1.app), cancelled: true };
+        }
+    });
     electron_1.ipcMain.handle('app:stash-scan', async () => {
         try {
             return await (0, stash_service_1.scanStash)(electron_1.app);

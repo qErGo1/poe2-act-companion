@@ -73,3 +73,4 @@ body.theme-classic .x { border-color: rgba(150, 170, 190, 0.28); background: rgb
 .grip.ne { top: 0; right: 0; cursor: nesw-resize; }
 .grip.sw { left: 0; bottom: 0; cursor: nesw-resize; }
 @keyframes up { to { opacity: 0; transform: translateY(-14px); } }
+.pick-price { margin-left: auto; color: #d9a75f; font-size: 11px; white-space: nowrap; }

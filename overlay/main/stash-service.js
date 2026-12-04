@@ -17,7 +17,12 @@ function readSession(app) {
 function writeSession(app, value) {
     node_fs_1.writeFileSync(sessionPath(app), JSON.stringify(value));
 }
-async function poeJson(url, session) {
+function expiredError() {
+    const error = new Error("Session expired - Sign in");
+    error.expired = true;
+    return error;
+}
+async function poeJson(url, session, authCall) {
     const response = await fetch(url, {
         headers: {
             Accept: "application/json",
@@ -25,10 +30,34 @@ async function poeJson(url, session) {
             "User-Agent": "POE2-Act-Companion"
         }
     });
+    const challenged = Boolean(response.headers.get("cf-mitigated"));
+    if (!challenged && (response.status === 401 || (response.status === 403 && authCall))) {
+        throw expiredError();
+    }
+    if (challenged) {
+        throw new Error("pathofexile.com asked for a browser check. Try again in a minute.");
+    }
+    // A dead session can be redirected to the login page instead of getting an error code.
+    const landed = String(response.url || "");
+    const type = String(response.headers.get("content-type") || "");
+    if (/\/login(\b|\/|\?|$)/i.test(new URL(landed || String(url)).pathname) || (response.ok && /text\/html/i.test(type))) {
+        throw expiredError();
+    }
     if (!response.ok) {
-        throw new Error(`The PoE site returned ${response.status}. The session may have expired.`);
+        throw new Error(`The PoE site returned ${response.status}.`);
     }
     return response.json();
+}
+async function validateSession(session) {
+    if (!session)
+        return false;
+    try {
+        const profile = await poeJson("https://www.pathofexile.com/api/profile?realm=poe2", session, true);
+        return Boolean(profile?.name);
+    }
+    catch {
+        return false;
+    }
 }
 async function priceBook(league) {
     const prices = new Map();
@@ -199,7 +228,7 @@ function browserSessions() {
 async function fetchBrowserSession() {
     for (const session of browserSessions()) {
         try {
-            const profile = await poeJson("https://www.pathofexile.com/api/profile?realm=poe2", session);
+            const profile = await poeJson("https://www.pathofexile.com/api/profile?realm=poe2", session, true);
             if (profile?.name)
                 return session;
         }
@@ -209,17 +238,79 @@ async function fetchBrowserSession() {
     }
     return "";
 }
+async function findSession(saved) {
+    if (saved.session && !saved.invalid)
+        return saved.session;
+    // The in-app sign-in window keeps its own cookie; use it when it is still good.
+    const signin = require("./poe-signin");
+    const fromApp = await signin.readPartitionSession();
+    if (fromApp && fromApp !== saved.session && await validateSession(fromApp))
+        return fromApp;
+    // Fallback: a login already saved in a local browser.
+    const fromBrowser = await fetchBrowserSession();
+    if (fromBrowser && fromBrowser !== saved.session)
+        return fromBrowser;
+    return "";
+}
 async function scanStash(app) {
-    const saved = readSession(app);
-    if (!saved.session)
-        saved.session = await fetchBrowserSession();
-    if (!saved.session) {
-        return { ok: false, needsSession: true, message: "Add your POESESSID once. It stays on this PC." };
+    try {
+        return await scanStashOnce(app);
     }
-    const profile = await poeJson("https://www.pathofexile.com/api/profile?realm=poe2", saved.session);
+    catch (error) {
+        if (error && error.expired) {
+            const saved = readSession(app);
+            saved.invalid = true;
+            writeSession(app, saved);
+            return { ok: false, expired: true, needsSession: true, message: "Session expired - Sign in" };
+        }
+        throw error;
+    }
+}
+async function signInAndScan(app) {
+    const signin = require("./poe-signin");
+    const result = await signin.openSignIn({ validate: validateSession });
+    if (!result || !result.ok || !result.session) {
+        const saved = readSession(app);
+        return { ok: false, needsSession: true, cancelled: true, expired: Boolean(saved.invalid), message: "Sign-in was not finished." };
+    }
+    const saved = readSession(app);
+    saved.session = result.session;
+    saved.invalid = false;
+    writeSession(app, saved);
+    // Retry the scan once with the new login.
+    return scanStash(app);
+}
+async function signInOnly(app) {
+    const signin = require("./poe-signin");
+    const result = await signin.openSignIn({ validate: validateSession });
+    if (result && result.ok && result.session) {
+        const saved = readSession(app);
+        saved.session = result.session;
+        saved.invalid = false;
+        writeSession(app, saved);
+    }
+    return { ...publicStatus(app), cancelled: !(result && result.ok) };
+}
+async function scanStashOnce(app) {
+    const saved = readSession(app);
+    const wasInvalid = Boolean(saved.invalid);
+    const session = await findSession(saved);
+    if (!session) {
+        return { ok: false, needsSession: true, expired: wasInvalid, message: wasInvalid ? "Session expired - Sign in" : "Sign in to pathofexile.com once. The session stays on this PC." };
+    }
+    if (session !== saved.session) {
+        saved.session = session;
+        saved.invalid = false;
+    }
+    const profile = await poeJson("https://www.pathofexile.com/api/profile?realm=poe2", saved.session, true);
     const account = profile?.name || saved.account;
     if (!account)
         throw new Error("The session did not reveal an account name.");
+    if (saved.account && account !== saved.account) {
+        saved.baselineAt = 0;
+        saved.baselineDivine = 0;
+    }
+    saved.invalid = false;
     const characters = await poeJson("https://www.pathofexile.com/character-window/get-characters?realm=poe2", saved.session);
     const list = Array.isArray(characters) ? characters : characters?.characters || [];
     const character = list.find((row) => row.league && !/standard|hardcore/i.test(row.league)) || list[0];
@@ -279,7 +370,8 @@ async function scanStash(app) {
 function publicStatus(app) {
     const saved = readSession(app);
     return {
-        hasSession: Boolean(saved.session),
+        hasSession: Boolean(saved.session) && !saved.invalid,
+        expired: Boolean(saved.invalid),
         account: saved.account || "",
         league: saved.league || "",
         divine: saved.lastDivine || 0,
@@ -291,6 +383,7 @@ function publicStatus(app) {
 function saveSessionId(app, session) {
     const saved = readSession(app);
     saved.session = String(session || "").trim();
+    saved.invalid = false;
     saved.baselineAt = 0;
     saved.baselineDivine = 0;
     saved.lastDivine = 0;
@@ -304,4 +397,4 @@ function resetBaseline(app) {
     writeSession(app, saved);
     return publicStatus(app);
 }
-module.exports = { scanStash, publicStatus, saveSessionId, resetBaseline };
+module.exports = { scanStash, signInAndScan, signInOnly, validateSession, publicStatus, saveSessionId, resetBaseline };

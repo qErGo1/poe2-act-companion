@@ -15,7 +15,9 @@
     ".poe-tool-row{order:2 !important;display:flex !important;flex-wrap:nowrap !important;justify-content:flex-end !important;gap:4px !important;width:100% !important;margin:4px 0 0 !important}",
     ".poe-tool-row>.poe-tool-btn{box-sizing:border-box !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:26px !important;min-height:26px !important;max-height:26px !important;flex:0 0 26px !important;padding:0 !important;border-radius:999px !important;overflow:hidden !important;border:0 !important;background:transparent !important}",
     ".poe-tool-btn img{width:26px !important;height:26px !important;display:block;object-fit:cover;border-radius:999px;pointer-events:none}",
-    ".poe-rate-tip{position:fixed;z-index:40;padding:6px 8px;border-radius:12px;border:1px solid rgba(159,112,255,.45);background:rgba(13,9,22,.94);color:#f1eaff;font:12px/1.3 Segoe UI,sans-serif;pointer-events:none}",
+    ".poe-rate-tip{position:fixed;z-index:40;padding:6px 8px;border-radius:12px;border:1px solid rgba(159,112,255,.45);background:rgba(13,9,22,.94);color:#f1eaff;font:12px/1.3 Segoe UI,sans-serif;pointer-events:none;box-sizing:border-box;white-space:nowrap;max-width:calc(100vw - 16px)}",
+    ".poe-rate-tip.is-wrapped{white-space:normal}",
+    "body.poe-town .overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .checklist-section,body.poe-town .overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .overlay-overview-grid,body.poe-town .overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .overlay-guidance-stack,body.poe-town .overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .hud-footer-row,body.poe-town .overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .overlay-onboarding-card{display:none !important}",
     "body.poe-idle .overlay-shell{opacity:.45}",
     "body.poe-idle .overlay-page-timer-only .overlay-shell{opacity:.75}",
     ".overlay-shell{transition:opacity .18s linear}",
@@ -46,13 +48,35 @@
   document.addEventListener("pointerover", () => { document.body.classList.remove("poe-idle"); clearTimeout(idleTimer); });
   document.addEventListener("pointerleave", () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add("poe-idle"), 350); });
 
+  let tipAnchor = null;
+  function placeTip() {
+    if (!tipAnchor || tip.hidden) return;
+    const box = tipAnchor.getBoundingClientRect();
+    const margin = 8;
+    tip.classList.remove("is-wrapped");
+    tip.style.left = "0px";
+    tip.style.top = "0px";
+    let width = tip.offsetWidth;
+    if (width > window.innerWidth - margin * 2) {
+      tip.classList.add("is-wrapped");
+      width = tip.offsetWidth;
+    }
+    const height = tip.offsetHeight;
+    const centre = box.left + box.width / 2 - width / 2;
+    const left = Math.max(margin, Math.min(window.innerWidth - width - margin, centre));
+    let top = box.bottom + 6;
+    if (top + height > window.innerHeight - 4) top = box.top - height - 6;
+    top = Math.max(4, Math.min(window.innerHeight - height - 4, top));
+    tip.style.left = Math.round(left) + "px";
+    tip.style.top = Math.round(top) + "px";
+  }
   function showTip(anchor, text) {
-    const box = anchor.getBoundingClientRect();
+    tipAnchor = anchor;
     tip.hidden = false;
     tip.textContent = text;
-    tip.style.top = Math.round(box.bottom + 6) + "px";
-    tip.style.left = Math.max(8, Math.round(box.left)) + "px";
+    placeTip();
   }
+  window.addEventListener("resize", placeTip);
   function button(name, file, onClick, onEnter) {
     const node = document.createElement("button");
     node.type = "button";
@@ -72,8 +96,11 @@
     row.appendChild(button("Divine rate", "rate.png", () => {}, (node) => {
       showTip(node, "Divine rate");
       window.poe2Overlay?.getDivineRate?.().then((value) => {
+        if (tip.hidden || tipAnchor !== node) return;
         const rateText = value && typeof value.chaosPerDivine === "number" ? value.chaosPerDivine.toFixed(1) : "—";
-        tip.textContent = (value?.league ? value.league + " · " : "") + rateText + " chaos / divine";
+        const exalted = value && typeof value.exaltedPerChaos === "number" ? " · " + (value.exaltedPerChaos >= 10 ? Math.round(value.exaltedPerChaos) : value.exaltedPerChaos.toFixed(1)) + " ex / chaos" : "";
+        tip.textContent = (value?.league ? value.league + " · " : "") + rateText + " chaos / divine" + exalted;
+        placeTip();
       });
     }));
     host.appendChild(row);
@@ -151,6 +178,8 @@
       const play = document.querySelector(".overlay-timer-control-start");
       if (play && closed) play.title = offline ? "Game is not running" : "Not in a zone yet";
       document.body.classList.toggle("poe-map", map);
+      const town = !closed && live.sceneKind === "town";
+      document.body.classList.toggle("poe-town", town);
       let card = document.querySelector(".poe-map-card");
       if (!map) card?.remove();
       else {
@@ -166,7 +195,15 @@
           card.innerHTML = "<strong>" + safe + "</strong><span>" + level + "</span>";
         }
       }
-      const mode = closed ? "closed" : map ? "map" : "act";
+      const page = document.querySelector(".overlay-page");
+      const selfSized = Boolean(page) && (page.classList.contains("overlay-page-timer-only") || page.classList.contains("is-overlay-collapsed"));
+      // In town the cards are hidden, so refit when the user changes density there as well.
+      // Timer Only and the collapsed bar size themselves; just remember to refit when they end.
+      if (!closed && selfSized) {
+        lastMode = "hold";
+        return;
+      }
+      const mode = closed ? "closed" : map ? "map" : town ? "town|" + (page ? page.className : "") : "act";
       if (mode !== lastMode) {
         lastMode = mode;
         requestAnimationFrame(() => requestAnimationFrame(() => fit(mode === "closed")));

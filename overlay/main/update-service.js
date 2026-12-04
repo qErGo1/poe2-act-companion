@@ -196,7 +196,7 @@ async function extractZipUpdate(dest) {
         "Expand-Archive -LiteralPath " + quotePs(dest) + " -DestinationPath " + quotePs(out) + " -Force"
     ].join("; ");
     await new Promise((resolve, reject) => {
-        const child = node_child_process_1.spawn("powershell.exe", ["-NoProfile", "-Command", command], { windowsHide: true });
+        const child = node_child_process_1.spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", command], { windowsHide: true });
         child.on("error", reject);
         child.on("exit", (code) => code === 0 ? resolve() : reject(new Error("Could not prepare the update.")));
     });
@@ -250,12 +250,33 @@ function launchPreparedUpdate(inner) {
         "}"
     ].join("\r\n");
     node_fs_1.writeFileSync(script, ps, "utf8");
-    const child = node_child_process_1.spawn("cmd.exe", ["/d", "/c", "start", "\"\"", "/min", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true
-    });
-    child.unref();
+    // Start the copy script with no console window at all. wscript is a GUI host, and
+    // Run(..., 0) starts PowerShell hidden, so robocopy inherits a hidden console too.
+    const launcher = node_path_1.join(electron_1.app.getPath("temp"), "poe2-overlay-update.vbs");
+    const command = "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + script + "\"";
+    const vbs = [
+        "Set shell = CreateObject(\"WScript.Shell\")",
+        "shell.Run \"" + command.replace(/"/g, "\"\"") + "\", 0, False"
+    ].join("\r\n");
+    node_fs_1.writeFileSync(launcher, "\ufeff" + vbs, "utf16le");
+    const spawnHidden = (file, args) => {
+        const child = node_child_process_1.spawn(file, args, {
+            detached: true,
+            stdio: "ignore",
+            windowsHide: true
+        });
+        child.unref();
+        return child;
+    };
+    const host = node_path_1.join(process.env.SystemRoot || "C:\\Windows", "System32", "wscript.exe");
+    if (node_fs_1.existsSync(host)) {
+        const child = spawnHidden(host, ["//B", "//NoLogo", launcher]);
+        child.on("error", () => {
+            spawnHidden("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", script]);
+        });
+        return;
+    }
+    spawnHidden("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", script]);
 }
 async function applyZipUpdate(url, onProgress) {
     const dest = await downloadZipUpdate(url, onProgress);

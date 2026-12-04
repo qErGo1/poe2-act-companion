@@ -532,7 +532,7 @@ const TOOL_WINDOWS = {
     lap: { width: 210, height: 96 },
     rate: { width: 230, height: 124 },
     prices: { width: 340, height: 176 },
-    pile: { width: 230, height: 140 },
+    pile: { width: 300, height: 172 },
     drift: { width: 320, height: 168 },
     filter: { width: 280, height: 128 },
     picker: { width: 720, height: 520 }
@@ -690,6 +690,13 @@ function runRefreshTrayMenu() {
                 { label: 'Loot pile', click: () => this.openToolWindow('pile') },
                 { label: 'Price drift', click: () => this.openToolWindow('drift') }
             ]
+        },
+        {
+            label: 'Sign in to pathofexile.com',
+            click: () => {
+                const stash = require('./services/stash-service');
+                void stash.signInOnly(electron_1.app).catch(() => { /* window closed */ });
+            }
         },
         {
             label: this.t('main.traySettings'),
