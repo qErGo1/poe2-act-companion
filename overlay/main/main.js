@@ -204,6 +204,13 @@ class PoeOverlayApp {
         }
         this.broadcastState();
         this.watchGameProcess();
+        try {
+            // Price badges over currency in the inventory/stash (read-only screen capture).
+            this.priceBadges = require("./services/price-badges").startPriceBadges(this);
+        }
+        catch (error) {
+            this.priceBadges = null;
+        }
     }
     bindAppEvents() {
         electron_1.app.on('before-quit', (event) => {
@@ -235,6 +242,7 @@ class PoeOverlayApp {
             return;
         }
         this.isQuitting = true;
+        this.priceBadges?.stop();
         this.stopTimerVisualHeartbeat();
         this.clearPerformancePriorityTimers();
         if (this.closeConfirmWindow && !this.closeConfirmWindow.isDestroyed()) {

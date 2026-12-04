@@ -20,6 +20,7 @@ Right-click the tray icon and open Tools. Each item is its own window. Drag it b
 - Zone lap: starts when the game log enters a zone.
 - Divine rate, Prices, Loot pile, Price drift. Ctrl+Shift+P toggles Prices.
 - Prices show in exalted under 1 chaos, in chaos under 1 divine, and in divine above that.
+- Price badges: small poe.ninja prices on currency, essences, omens, runes and other currency-type items in the inventory and stash. It reads the screen only. Play in borderless windowed. Turn it off in Settings > Price badges.
 - Loot pile is paused: GGG has no Path of Exile 2 stash API yet, so the stash scan is off.
 
 See [FEATURES.md](FEATURES.md) for the full list.

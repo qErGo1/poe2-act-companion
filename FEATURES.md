@@ -1,8 +1,8 @@
-# POE2 Act Companion Overlay 0.7.3
+# POE2 Act Companion Overlay 0.8.0
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v0.7.3](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.7.3)
+Release: [v0.8.0](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.0)
 
 ## Overlay
 
@@ -91,4 +91,14 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 - Covered layouts include the Act 1 and Act 2 areas that were taken from the Mobalytics pages (Clearfell, Grelwood, Red Vale, Grim Tangle, the cemeteries, Hunting Grounds, Freythorn, Ogham, Vastiri, and the others in that set).
 - An area without a stored layout shows the zone name and the guide objective instead of a direction.
 
+## Price badges
 
+- Small gold price numbers on currency-type items in the inventory and the stash: currency, essences, omens, runes, soul cores, catalysts, splinters, fragments, Delirium, Breach, Expedition, Abyss, idols and lineage supports.
+- Prices come from poe.ninja for the current league and refresh every 10 minutes. They use the same exalted / chaos / divine format as the rest of the app.
+- A badge shows only when the item icon clearly matches one poe.ninja item. Gear, waystones, uncut gems and unknown items get no badge.
+- Greater and Perfect orbs are told apart by the II / III mark on the icon.
+- Settings > Price badges turns it on or off. It is on by default.
+- How it works: the app takes a low-rate screenshot of the game screen (2 per second) and checks only the inventory and stash panels. It does not read game memory, does not send any input, and does not touch game files.
+- The badges sit in a transparent, click-through layer. It only shows while there are badges, and it is left out of screenshots and recordings.
+- Made for 2560x1440, borderless windowed, with the in-game UI scale at default. Other 16:9 heights should work. Exclusive fullscreen and other UI scales are not supported.
+- Tested on a real inventory and normal stash tabs. The Currency tab and quad tabs still need a test in the real game.
