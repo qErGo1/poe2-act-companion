@@ -103,11 +103,13 @@
     }
     return best;
   }
-  function navyFraction(img, x0, y0, x1, y1) {
+  function navyFraction(img, x0, y0, x1, y1, step) {
     const W = img.width, d = img.data; let n = 0, t = 0;
-    for (let y = Math.max(0, y0 | 0); y < Math.min(img.height, y1); y++) for (let x = Math.max(0, x0 | 0); x < Math.min(W, x1); x++) {
-      const p = (y * W + x) * 4; t++; if (isNavy(d[p], d[p + 1], d[p + 2])) n++;
-    }
+    const stride = Math.max(1, step || 1);
+    for (let y = Math.max(0, y0 | 0); y < Math.min(img.height, y1); y += stride)
+      for (let x = Math.max(0, x0 | 0); x < Math.min(W, x1); x += stride) {
+        const p = (y * W + x) * 4; t++; if (isNavy(d[p], d[p + 1], d[p + 2])) n++;
+      }
     return t ? n / t : 0;
   }
   // Grid separators are thin brown/grey lines; slot backgrounds are navy or near black.
@@ -358,7 +360,14 @@
       const img = read(rx, ry, rw, rh);
       let local = { ...g, x: g.x - rx, y: g.y - ry };
       const last = st[key];
-      if (last) { const c = { ...local, x: last.x - rx, y: last.y - ry }; if (gridScore(img, c) >= PANEL_MIN_SCORE) local = c; else local = refineGrid(img, local); }
+      if (last) {
+        const c = { ...local, x: last.x - rx, y: last.y - ry };
+        const s0 = gridScore(img, c);
+        // A sharp drop means the panel closed: do not spend time searching nearby.
+        if (s0 >= PANEL_MIN_SCORE) local = { ...c, score: s0 };
+        else if (s0 >= PANEL_MIN_SCORE * 0.4) local = refineGrid(img, local);
+        else { st[key] = null; return null; }
+      }
       else local = refineGrid(img, local);
       const score = local.score != null ? local.score : gridScore(img, local);
       if (score < PANEL_MIN_SCORE) { st[key] = null; return null; }
@@ -367,19 +376,30 @@
     };
     const panels = [], found = [];
     const inv = fit("inv", geo.inventory);
-    if (inv) { panels.push({ kind: "inventory", score: inv.score }); found.push(inv); }
+    if (inv) { panels.push({ kind: "inventory", score: inv.score }); found.push({ ...inv, region: "inventory" }); }
     if (inv) {
       // The stash only opens together with the inventory.
+      const hadQuad = Boolean(st.quad);
       const normal = fit("stash", geo.stash);
-      const quad = fit("quad", geo.quad);
-      if (quad && (!normal || quad.score >= normal.score * 0.75)) { panels.push({ kind: "quad", score: quad.score }); found.push(quad); }
-      else if (normal) { panels.push({ kind: "stash", score: normal.score }); found.push(normal); }
+      // Only search for a quad grid when we already had one, or when the normal grid just vanished
+      // but the panel still looks like a stash (navy slots). A hard miss with no navy means closed.
+      let quad = hadQuad ? fit("quad", geo.quad) : null;
+      if (quad && (!normal || quad.score >= normal.score * 0.75)) { panels.push({ kind: "quad", score: quad.score }); found.push({ ...quad, region: "stash" }); }
+      else if (normal) { panels.push({ kind: "stash", score: normal.score }); found.push({ ...normal, region: "stash" }); }
       else {
         const p = geo.stashPanel;
         const img = read(Math.round(p.x), Math.round(p.y), Math.round(Math.min(p.w, W)), Math.round(Math.min(p.h, H - p.y)));
-        const slots = findSlots(img, { x: 0, y: 0, w: img.width, h: img.height }, geo.cell);
-        if (slots.length) { panels.push({ kind: "special", slots: slots.length }); found.push({ img, rx: Math.round(p.x), ry: Math.round(p.y), slots, strict: true }); }
+        if (navyFraction(img, 0, 0, img.width, img.height, 8) >= 0.03) {
+          if (!quad) quad = fit("quad", geo.quad);
+          if (quad) { panels.push({ kind: "quad", score: quad.score }); found.push({ ...quad, region: "stash" }); }
+          else {
+            const slots = findSlots(img, { x: 0, y: 0, w: img.width, h: img.height }, geo.cell);
+            if (slots.length) { panels.push({ kind: "special", slots: slots.length }); found.push({ img, rx: Math.round(p.x), ry: Math.round(p.y), slots, strict: true, region: "stash" }); }
+          }
+        }
       }
+    } else {
+      st.stash = st.quad = null;
     }
     const cells = [];
     const seen = new Set();
@@ -398,7 +418,7 @@
           hit = { sig, ref, tier, d: m ? m.d : Infinity, margin: m ? m.margin : 0 };
           st.cache.set(key, hit);
         }
-        if (hit.ref) cells.push({ x: b.x + f.rx, y: b.y + f.ry, w: b.w, h: b.h, ref: hit.ref, tier: hit.tier, d: hit.d, margin: hit.margin });
+        if (hit.ref) cells.push({ x: b.x + f.rx, y: b.y + f.ry, w: b.w, h: b.h, ref: hit.ref, tier: hit.tier, d: hit.d, margin: hit.margin, region: f.region || "inventory" });
       }
     }
     for (const k of [...st.cache.keys()]) if (!seen.has(k)) st.cache.delete(k);

@@ -1,8 +1,8 @@
-# POE2 Act Companion Overlay 0.8.2
+# POE2 Act Companion Overlay 0.8.3
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v0.8.2](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.2)
+Release: [v0.8.3](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.3)
 
 ## Overlay
 
@@ -98,7 +98,8 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 - A badge shows only when the item icon clearly matches one poe.ninja item. Gear, waystones, uncut gems and unknown items get no badge.
 - Greater and Perfect orbs are told apart by the II / III mark on the icon.
 - Settings > Price badges turns it on or off. It is on by default.
-- How it works: the app takes a low-rate screenshot of the game screen (2 per second) and checks only the inventory and stash panels. It does not read game memory, does not send any input, and does not touch game files.
+- How it works: the app takes a screenshot of the game screen (2 per second when the panels are closed, 10 per second while they are open) and checks only the inventory and stash panels. It does not read game memory, does not send any input, and does not touch game files.
+- 0.8.3: badges for a panel hide on the first frame after you close it (stash and inventory are tracked separately). Capture runs at 10 frames per second while badges are up, and drops back to 2 when they are not.
 - 0.8.2: the badge layer is now visible over the game. A click-through window on Windows needs a layered opacity set, which the earlier builds never did.
 - Settings shows whether the badge layer is on screen. A short log of window events is kept in price-badges.log in the app data folder (no screen content).
 - The badges sit in a transparent, click-through layer. It only shows while there are badges, and it is left out of screenshots and recordings.

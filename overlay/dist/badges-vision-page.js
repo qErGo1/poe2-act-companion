@@ -1,12 +1,13 @@
 (() => {
   "use strict";
-  // Hidden window: read-only capture of the game's screen at 2 fps, slot finding and icon matching.
+  // Hidden window: read-only capture of the game's screen (2 fps idle, 10 fps while a panel is open).
   // Frames stay in memory; nothing is stored or sent anywhere (except opt-in debug captures of
   // detected panels, enabled only by a flag file in the app's data folder).
   const api = window.poeBadges;
   const V = window.poeBadgeVision;
   const fmt = window.poePriceFormat;
-  const PERIOD_MS = 500;
+  const IDLE_MS = 500, ACTIVE_MS = 100, GRACE_MS = 200;
+  let periodMs = IDLE_MS, track = null;
   let info = null, refs = [], rates = null;
   const prices = new Map();
   const state = {};
@@ -136,6 +137,43 @@
     } catch { /* debug only */ }
   }
 
+  function setCaptureRate(active) {
+    const next = active ? ACTIVE_MS : IDLE_MS;
+    if (next === periodMs) return;
+    periodMs = next;
+    if (track && track.applyConstraints) {
+      try { void track.applyConstraints({ frameRate: active ? 10 : 2 }); } catch { /* desktop capture may ignore this */ }
+    }
+  }
+
+  // Keep a short-lived copy of a match only while its panel is still open, so a single
+  // bad frame does not flicker a badge. A closed panel drops its badges on that frame.
+  function publishCells(result) {
+    const now = performance.now();
+    state.held = state.held || new Map();
+    const open = new Set();
+    for (const p of result.panels || []) open.add(p.kind === "inventory" ? "inventory" : "stash");
+    const cells = [], seen = new Set();
+    for (const c of result.cells) {
+      const divine = prices.get(c.ref.id);
+      if (!(divine > 0)) continue;
+      const region = c.region || "inventory";
+      const cell = { x: c.x, y: c.y, w: c.w, h: c.h, text: fmt.formatPrice(divine, rates, c.ref.id), id: c.ref.id, region };
+      const key = region + ":" + c.x + "," + c.y;
+      state.held.set(key, { cell, until: now + GRACE_MS });
+      seen.add(key);
+      cells.push(cell);
+    }
+    for (const [key, held] of [...state.held]) {
+      const region = key.slice(0, key.indexOf(":"));
+      if (!open.has(region)) { state.held.delete(key); continue; }
+      if (seen.has(key)) continue;
+      if (now <= held.until) cells.push(held.cell);
+      else state.held.delete(key);
+    }
+    return cells;
+  }
+
   async function processFrame(source, W, H) {
     const t0 = performance.now();
     info.width = W; info.height = H;
@@ -146,20 +184,16 @@
       areas = await grabAreas(source, W, H, true);
       result = V.analyzeFrame(reader(areas), W, H, refs, state);
     }
-    const cells = [];
-    for (const c of result.cells) {
-      const divine = prices.get(c.ref.id);
-      if (!(divine > 0)) continue;
-      cells.push({ x: c.x, y: c.y, w: c.w, h: c.h, text: fmt.formatPrice(divine, rates, c.ref.id), id: c.ref.id });
-    }
+    const cells = publishCells(result);
+    setCaptureRate(result.panels.length > 0);
     const ms = Math.round(performance.now() - t0);
     frames++;
-    const key = JSON.stringify(cells);
+    const key = JSON.stringify(cells) + "|" + result.panels.map((p) => p.kind).join(",");
     const tag = result.panels.map((p) => p.kind).join("-");
     if (key !== lastSent || frames % 10 === 0) {
       lastSent = key;
       const heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
-      api.send("badges:result", { width: W, height: H, cells, panels: result.panels, ms, frames, path: path + "/" + pixelPath, heap });
+      api.send("badges:result", { width: W, height: H, cells, panels: result.panels, ms, frames, path: path + "/" + pixelPath, heap, period: periodMs });
     }
     if (info.debug && tag && tag !== lastTag) void saveDebug(areas, tag, result);
     lastTag = tag;
@@ -174,7 +208,7 @@
       if (done) break;
       const now = performance.now();
       try {
-        if (now - last >= PERIOD_MS - 40) {
+        if (now - last >= periodMs - 20) {
           last = now;
           await processFrame(frame, frame.displayWidth, frame.displayHeight);
         }
@@ -189,12 +223,16 @@
     video.srcObject = stream;
     await video.play();
     let busy = false;
+    let last = 0;
     setInterval(async () => {
       if (busy || video.readyState < 2) return;
+      const now = performance.now();
+      if (now - last < periodMs - 20) return;
       busy = true;
+      last = now;
       try { await processFrame(video, video.videoWidth, video.videoHeight); } catch (error) { fail(error); }
       busy = false;
-    }, PERIOD_MS);
+    }, ACTIVE_MS);
   }
 
   async function start() {
@@ -211,9 +249,9 @@
     });
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: info.sourceId, minWidth: info.width, maxWidth: info.width, minHeight: info.height, maxHeight: info.height, maxFrameRate: 2 } }
+      video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: info.sourceId, minWidth: info.width, maxWidth: info.width, minHeight: info.height, maxHeight: info.height, maxFrameRate: 10 } }
     });
-    const track = stream.getVideoTracks()[0];
+    track = stream.getVideoTracks()[0];
     if (typeof MediaStreamTrackProcessor === "function") { path = "processor"; await runWithProcessor(track); }
     else { path = "video"; await runWithVideo(stream); }
   }

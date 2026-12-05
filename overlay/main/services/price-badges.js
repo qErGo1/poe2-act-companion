@@ -139,9 +139,6 @@ class PriceBadges {
         this.lastShown = false;
         this.latest = null;
         this.lastAssert = 0;
-        this.emptySince = 0;
-        this.hideTimer = null;
-        this.latestHasCells = false;
         this.inactiveTicks = 0;
         this.registerIpc();
         // Support test pattern: replaces the real badge layer while the flag file exists.
@@ -387,11 +384,6 @@ class PriceBadges {
         }
         this.lastShown = false;
         this.latest = null;
-        this.latestHasCells = false;
-        if (this.hideTimer) {
-            clearTimeout(this.hideTimer);
-            this.hideTimer = null;
-        }
     }
     // Put the overlay on top of the game at the full display size. Called when cells appear and
     // then re-checked while they stay, because a game can take the top of the z-order back.
@@ -411,13 +403,11 @@ class PriceBadges {
             return;
         const cells = payload.cells || [];
         const message = { width: payload.width, height: payload.height, cells };
-        this.latestHasCells = cells.length > 0;
         if (cells.length)
             this.latest = message;
         win.webContents.send("badges:show", message);
         const now = Date.now();
         if (cells.length) {
-            this.emptySince = 0;
             // Trust the window, not our own flag: Windows can hide or bury it without telling us.
             if (!this.lastShown || !win.isVisible()) {
                 win.showInactive();
@@ -430,16 +420,13 @@ class PriceBadges {
                 this.raiseOverlay(win);
             }
         }
-        else if (this.lastShown && !this.hideTimer) {
-            // Hide after a short run of empty frames, so one flickering frame does not blink the badges.
-            this.hideTimer = setTimeout(() => {
-                this.hideTimer = null;
-                if (this.overlay === win && !win.isDestroyed() && this.lastShown && !this.latestHasCells) {
-                    win.hide();
-                    this.lastShown = false;
-                    plog("badges hidden");
-                }
-            }, 1200);
+        else if (this.lastShown) {
+            // A closed panel is reported on the first frame; hide at once. Flicker of a
+            // single match is already absorbed on the vision side while the panel stays open.
+            win.hide();
+            this.lastShown = false;
+            this.latest = null;
+            plog("badges hidden");
         }
     }
     // One-off proof that the overlay really painted: the page has badge nodes and the compositor produced pixels.
