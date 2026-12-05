@@ -68,8 +68,9 @@ function startBadgeTest(log) {
     // MAIN: the real badge layer options with fake prices at inventory and stash cells.
     const badgeOptions = (rect) => ({ ...rect, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, hasShadow: false, alwaysOnTop: true, type: "toolbar", backgroundColor: "#00000000" });
     const badgeSetup = (rect) => (w) => {
-        w.setBounds(rect); w.setIgnoreMouseEvents(true); w.setAlwaysOnTop(true, "screen-saver"); w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+        w.setBounds(rect); w.setIgnoreMouseEvents(true); w.setOpacity(0.99); w.setAlwaysOnTop(true, "screen-saver"); w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
         if (protect) w.setContentProtection(true);
+        w.setOpacity(0.99);
         w.setSkipTaskbar(true);
     };
     if (want("main"))

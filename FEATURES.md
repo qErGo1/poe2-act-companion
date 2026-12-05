@@ -1,8 +1,8 @@
-# POE2 Act Companion Overlay 0.8.1
+# POE2 Act Companion Overlay 0.8.2
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v0.8.1](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.1)
+Release: [v0.8.2](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.2)
 
 ## Overlay
 
@@ -99,6 +99,7 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 - Greater and Perfect orbs are told apart by the II / III mark on the icon.
 - Settings > Price badges turns it on or off. It is on by default.
 - How it works: the app takes a low-rate screenshot of the game screen (2 per second) and checks only the inventory and stash panels. It does not read game memory, does not send any input, and does not touch game files.
+- 0.8.2: the badge layer is now visible over the game. A click-through window on Windows needs a layered opacity set, which the earlier builds never did.
 - Settings shows whether the badge layer is on screen. A short log of window events is kept in price-badges.log in the app data folder (no screen content).
 - The badges sit in a transparent, click-through layer. It only shows while there are badges, and it is left out of screenshots and recordings.
 - Made for 2560x1440, borderless windowed, with the in-game UI scale at default. Other 16:9 heights should work. Exclusive fullscreen and other UI scales are not supported.

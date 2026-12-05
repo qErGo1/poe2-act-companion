@@ -335,6 +335,8 @@ class PriceBadges {
         // Keep the badges out of our own screen capture (WDA_EXCLUDEFROMCAPTURE on Windows 10 2004+).
         if (protect)
             overlay.setContentProtection(true);
+        // Re-apply after protection: some Windows builds reset layered attributes on that call.
+        overlay.setOpacity(BADGE_OPACITY);
         overlay.setSkipTaskbar(true);
         overlay.setMenuBarVisibility(false);
         overlay.on("closed", () => {
@@ -374,7 +376,7 @@ class PriceBadges {
         void vision.loadFile((0, node_path_1.join)(dist, "badges-vision.html"));
         this.status = { state: "starting", panels: [], cells: 0, ms: 0 };
         this.latest = null;
-        plog("windows started on display " + this.display.id + " bounds " + JSON.stringify(bounds) + " scale " + this.display.scaleFactor + " protect=" + protect);
+        plog("windows started on display " + this.display.id + " bounds " + JSON.stringify(bounds) + " scale " + this.display.scaleFactor + " protect=" + protect + " opacity=" + overlay.getOpacity());
     }
     stopWindows() {
         for (const key of ["vision", "overlay"]) {
@@ -398,8 +400,7 @@ class PriceBadges {
         const cur = win.getBounds();
         if (cur.x !== b.x || cur.y !== b.y || cur.width !== b.width || cur.height !== b.height)
             win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
-        if (win.getOpacity() !== BADGE_OPACITY)
-            win.setOpacity(BADGE_OPACITY);
+        win.setOpacity(BADGE_OPACITY);
         win.setAlwaysOnTop(true, "screen-saver");
         win.moveTop();
         this.lastAssert = Date.now();
