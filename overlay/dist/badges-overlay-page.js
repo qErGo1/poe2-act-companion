@@ -27,5 +27,23 @@
       node.style.maxWidth = Math.round(w - 2) + "px";
     });
   }
-  api.on("badges:show", paint);
+  // Test pattern (support only, price-badges-test.flag): a thick border and a big label.
+  let testNodes = null;
+  function paintTest(t) {
+    if (!t) return;
+    if (!testNodes) {
+      const border = document.createElement("div");
+      const label = document.createElement("div");
+      document.body.appendChild(border); document.body.appendChild(label);
+      testNodes = { border, label };
+    }
+    const b = testNodes.border.style, l = testNodes.label.style;
+    b.position = "fixed"; b.left = b.top = (t.inset || 0) + "px"; b.right = b.bottom = (t.inset || 0) + "px";
+    b.border = (t.thick || 14) + "px solid " + t.color; b.boxSizing = "border-box"; b.pointerEvents = "none";
+    testNodes.label.textContent = t.label;
+    l.position = "fixed"; l.left = t.lx + "%"; l.top = t.ly + "%"; l.transform = "translate(-50%, -50%)";
+    l.font = "900 " + (t.font || 64) + "px 'Segoe UI', sans-serif"; l.color = t.color; l.whiteSpace = "nowrap";
+    l.background = "rgba(0,0,0,0.75)"; l.padding = "6px 18px"; l.border = "4px solid " + t.color; l.borderRadius = "8px";
+  }
+  api.on("badges:show", (payload) => { paint(payload); if (payload && payload.test) paintTest(payload.test); });
 })();

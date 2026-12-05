@@ -18,6 +18,7 @@ const TYPES = ["Currency", "Fragments", "Abyss", "Essences", "SoulCores", "Idols
 const SKIP_NAME = /^(Uncut |Thaumaturgic Flux)/i;
 const PRICE_TTL_MS = 10 * 60 * 1000;
 const TICK_MS = 2000;
+const BADGE_OPACITY = 0.99;
 function userFile(name) {
     return (0, node_path_1.join)(electron_1.app.getPath("userData"), name);
 }
@@ -143,6 +144,12 @@ class PriceBadges {
         this.latestHasCells = false;
         this.inactiveTicks = 0;
         this.registerIpc();
+        // Support test pattern: replaces the real badge layer while the flag file exists.
+        this.test = require("./badge-test").startBadgeTest(plog);
+        if (this.test) {
+            this.status = { state: "error", message: "badge layer test pattern is on (price-badges-test.flag)", panels: [], cells: 0, ms: 0 };
+            return;
+        }
         this.timer = setInterval(() => this.tick(), TICK_MS);
         this.tick();
     }
@@ -319,6 +326,10 @@ class PriceBadges {
         // Windows may clamp a new window to the work area; the badges need the whole display.
         overlay.setBounds({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height });
         overlay.setIgnoreMouseEvents(true);
+        // setIgnoreMouseEvents makes the window WS_EX_LAYERED without ever setting its layered alpha,
+        // and Windows then leaves it off the screen. An opacity below 1 sets that alpha
+        // (SetLayeredWindowAttributes), the same thing that keeps the main toolbar visible.
+        overlay.setOpacity(BADGE_OPACITY);
         overlay.setAlwaysOnTop(true, "screen-saver");
         overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
         // Keep the badges out of our own screen capture (WDA_EXCLUDEFROMCAPTURE on Windows 10 2004+).
@@ -387,6 +398,8 @@ class PriceBadges {
         const cur = win.getBounds();
         if (cur.x !== b.x || cur.y !== b.y || cur.width !== b.width || cur.height !== b.height)
             win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
+        if (win.getOpacity() !== BADGE_OPACITY)
+            win.setOpacity(BADGE_OPACITY);
         win.setAlwaysOnTop(true, "screen-saver");
         win.moveTop();
         this.lastAssert = Date.now();
@@ -448,6 +461,8 @@ class PriceBadges {
     }
     stop() {
         clearInterval(this.timer);
+        if (this.test)
+            this.test.stop();
         this.stopWindows();
     }
 }
