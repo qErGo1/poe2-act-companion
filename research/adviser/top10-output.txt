@@ -1,0 +1,33 @@
+PoE2 adviser · Forbidden Rites · data to 2026-12-06 13:00Z (21 min old) · 197 liquid items scored · fetched 0 new hour(s) · 1378 ms
+1 div = 432 ex = 12.4 chaos · ranking: 0.7 x ridge (fit on 16675 samples, last 14d) + 0.3 x rebound score · min turnover 200 div/24h
+
+ 1. Crystallised Corruption [Vaal]  2.25 div  7d ██████▇▇▇▇▇▇▆▆▅▅▅▅▄▄▄▃▅▅▄▃▂▁
+    model +18% net 24h · score 9.7 · 24h range -12%..+24% · conf low · risk high · hold 48h · turnover 4266 div/24h · cost ~3%
+    why: 67% under its 7-day average, listings -56% in 24h  ⚠ still falling
+ 2. Chilling Flux [Expedition]  41 ex  7d ▂▃▂▂▂▄▃▃▁▂▂▃▄▂▄▂▁▂▁▂▁▂▂▁▂▆█▁
+    model +9% net 24h · score 6.5 · 24h range -43%..+90% · conf low · risk high · hold 48h · turnover 232 div/24h · cost ~5%
+    why: 58% under its 7-day average, volume 1.8x normal, listings -55% in 24h  ⚠ still falling
+ 3. Core Destabiliser [Vaal]  203 ex  7d ▂▂▂▂▃▁▁▃▃▃▂▂▂▂▂▃▃▂▃▂▃▂▁▃▂█▁▁
+    model +5% net 24h · score 10.6 · 24h range -43%..+90% · conf low · risk high · hold 48h · turnover 529 div/24h · cost ~5%
+    why: 39% under its 7-day average, turning up (+9% in 6h)
+ 4. Essence of Horror [Essences]  395 ex  7d ▇▆▁▆▄█▇█▅▇▄▄▃▄▆▅▄▅▅▄▄▆▄▅▅▄▃▃
+    model +4% net 24h · score 7.0 · 24h range -39%..+77% · conf low · risk high · hold 48h · turnover 406 div/24h · cost ~5%
+    why: 33% under its 7-day average, volume normal, listings -38% in 24h
+ 5. Perfect Essence of Battle [Essences]  107 ex  7d ▃▄▃▄▂▆▇▃▅▇█▄▅▄▂▂▂▃▅▄▂▃▁▁▃▄▄▁
+    model +3% net 24h · score 8.3 · 24h range -40%..+81% · conf low · risk high · hold 48h · turnover 246 div/24h · cost ~5%
+    why: 45% under its 7-day average, volume normal
+ 6. Omen of Light [Ritual]  10.85 div  7d ▃▄▂▂▃▄▄▆▆▇▆█▇█▇▆▆▅▅▅▄▄▃▂▂▂▁▁
+    model +5% net 24h · score 4.0 · 24h range -2%..+12% · conf low · risk low · hold 48h · turnover 157337 div/24h · cost ~3%
+    why: 19% under its 7-day average, turning up (+3% in 6h), volume normal, listings -44% in 24h
+ 7. Esh's Prowess [LineageSupportGems]  5.80 div  7d ▁▂▂▁▁▁▁▂▂▂▃▄▆▆█▆▅▆▆▂▃▃▃▃▃▃▂▂
+    model +5% net 24h · score 3.0 · 24h range -32%..+61% · conf low · risk high · hold 48h · turnover 286 div/24h · cost ~5%
+    why: 22% under its 7-day average, turning up (+16% in 6h), volume normal  ⚠ listings piling up
+ 8. Essence of Hysteria [Essences]  1.20 div  7d ▅▃▃▂▂▄▅▅▆█▄█▆▆▃▅▃▆▆▇▆▅▄▅▆▇▁▃
+    model +3% net 24h · score 7.2 · 24h range -29%..+54% · conf low · risk high · hold 48h · turnover 430 div/24h · cost ~5%
+    why: 23% under its 7-day average, turning up (+55% in 6h), volume normal, listings -29% in 24h
+ 9. Hedgewitch Assandra's Rune of Wisdom [Runes]  315 ex  7d ▃▆█▅▄▃▂▄▅▇▇▄▃▃▄▂▃▃▅▂▄▂▂▁▂▄▂▂
+    model +3% net 24h · score 6.4 · 24h range -43%..+90% · conf low · risk high · hold 48h · turnover 323 div/24h · cost ~5%
+    why: 40% under its 7-day average, volume normal  ⚠ already pumped
+10. Khatal's Rejuvenation [LineageSupportGems]  7.04 div  7d ▃▃▄▃▆█▆▃▃▃▃▂▂▂▂▂▂▂▂▃▃▂▂▁▂▂▁▁
+    model +2% net 24h · score 6.4 · 24h range -21%..+38% · conf low · risk high · hold 48h · turnover 1130 div/24h · cost ~3%
+    why: 20% under its 7-day average, turning up (+20% in 6h)

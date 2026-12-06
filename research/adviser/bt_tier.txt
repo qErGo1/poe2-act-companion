@@ -1,0 +1,53 @@
+hours=672 (2026-11-08T13 .. 2026-12-06T12Z) items=678
+N=10, decisions every 6h, rows=31530; cost model=tier (tier: 3%/5%/10% round trip by turnover; roll: 2%+half Roll spread; gross: none), per pick, simple %
+strategy                             H periods picks  mean/pick  median  hit%  beat-mkt%  t(indep)
+adviser                              24      92    920    5.68%    1.17%    51        63     3.34
+adviser(net>0 only)                  24      92    920    5.68%    1.17%    51        63     3.34
+adviser, liquid (>=200 div/24h)      24      92    920    2.37%    0.34%    50        59     1.90
+market, liquid (>=200 div/24h)       24      92  17508   -1.91%   -2.89%    42        40    -2.65
+drift-tool (top 3h risers >=8%)      24      92    920    3.60%   -5.38%    47        50     0.54
+top 24h risers                       24      92    920   -5.11%  -12.65%    44        42    -0.87
+dip-buy (top 24h fallers)            24      92    920   18.81%   10.97%    57        67     2.54
+dip-buy, liquid                      24      92    920   -0.22%    1.51%    52        49     1.19
+drift-tool, liquid                   24      92    920   -6.53%   -5.91%    44        42    -0.60
+market (all liquid, equal-wt)        24      92  30083   -0.60%   -3.07%    44         0    -0.71
+adviser                              48      88    880   12.26%    5.20%    55        70     1.54
+adviser(net>0 only)                  48      88    880   12.26%    5.20%    55        70     1.54
+adviser, liquid (>=200 div/24h)      48      88    880    5.33%    1.87%    53        61     2.29
+market, liquid (>=200 div/24h)       48      88  16772   -1.05%   -2.66%    45        32    -0.66
+drift-tool (top 3h risers >=8%)      48      88    880    2.37%   -7.49%    46        50    -0.19
+top 24h risers                       48      88    880   -6.31%  -14.44%    45        43    -0.45
+dip-buy (top 24h fallers)            48      88    880   27.22%   12.59%    56        70     3.50
+dip-buy, liquid                      48      88    880    2.64%    1.98%    52        56     0.65
+drift-tool, liquid                   48      88    880  -11.02%  -11.74%    39        31    -1.25
+market (all liquid, equal-wt)        48      88  28799    1.32%   -2.45%    46         0     0.25
+ridge (walk-forward)                 24      64    640   18.35%    4.47%    56        77     3.17
+ridge, liquid                        24      64    640    6.54%    2.77%    55        73     1.28
+ridge, liquid, top 5                 24      64    320    7.36%    3.52%    56        63     1.02
+ridge (walk-forward)                 48      60    600   23.80%   10.90%    58        77     3.19
+ridge, liquid                        48      60    600    9.90%    5.44%    56        72     2.12
+ridge, liquid, top 5                 48      60    300   11.30%    4.15%    54        58     1.39
+
+stability (24h, mean net/pick, first half | second half; split at 2026-11-24):
+  adviser                                 6.13% |    5.20%
+  adviser(net>0 only)                     6.13% |    5.20%
+  adviser, liquid (>=200 div/24h)         1.72% |    3.09%
+  market, liquid (>=200 div/24h)         -3.22% |   -0.38%
+  drift-tool (top 3h risers >=8%)         1.53% |    5.89%
+  top 24h risers                         -6.00% |   -4.13%
+  dip-buy (top 24h fallers)              15.51% |   22.51%
+  dip-buy, liquid                        -0.68% |    0.29%
+  drift-tool, liquid                     -5.42% |   -7.73%
+  market (all liquid, equal-wt)          -1.71% |    0.70%
+  ridge (walk-forward)                   15.00% |   19.90%
+  ridge, liquid                           3.72% |    7.85%
+  ridge, liquid, top 5                    8.10% |    7.02%
+
+Adviser score calibration (24h, net):
+  score>=0.05      n=   944 hit=51% q25..q75= -16.86%..  25.46% mean24=   4.25% mean48=  10.64%
+  score>=0.02      n=  1177 hit=49% q25..q75= -14.79%..  20.63% mean24=   4.59% mean48=   9.75%
+  score>=0         n=  1686 hit=49% q25..q75= -14.64%..  24.97% mean24=   9.10% mean48=  12.78%
+  score>=-0.03     n=  3816 hit=43% q25..q75= -10.14%..   8.96% mean24=   0.88% mean48=   3.77%
+  score>=-Infinity n= 22460 hit=43% q25..q75= -23.64%..  21.05% mean24=  -2.00% mean48=  -0.72%
+
+ridge coefs [b0,mom6,mom24,mom72,dev7,z24,lvr,supplyChg,range]: -0.0232 -0.0093 0.0006 -0.0265 -0.0425 -0.0140 -0.0092 -0.0263 0.0067
