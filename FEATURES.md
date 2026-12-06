@@ -1,8 +1,20 @@
-# POE2 Act Companion Overlay 0.8.6
+# POE2 Act Companion Overlay 0.8.7
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v0.8.6](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.6)
+Release: [v0.8.7](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.7)
+
+## Visual system (0.8.7)
+
+The interface now follows the Pixelbot Kandinsky dark system. Behavior is unchanged.
+
+- Surfaces are solid near-black: page `#0a0a0a`, panels `#111111`, controls `#161616`, hairline borders `#232323`.
+- Text is `#ececec`. Secondary labels are `#888888`, 10px, uppercase, wider tracking.
+- Yellow `#F1AE03` is only the current action, the active tab, or a price. Hover is `#D99D02`.
+- Meaning colors stay small: blue `#7DA8EF` for the next zone and links, green `#34A87A` for completed or up, orange `#E3943A` for league and unique badges, red `#DC2404` for danger, missed, and down.
+- Cards are 10px radius. Buttons and fields are 8px. No glass, no purple glow, no gold gradients.
+- Classic and dark fantasy share this surface. The theme switch no longer paints a second palette.
+- Focus rings are yellow. Motion stops when the system asks for reduced motion.
 
 ## Overlay
 

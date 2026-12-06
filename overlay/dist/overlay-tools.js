@@ -1,4 +1,11 @@
 (() => {
+  if (!document.querySelector("link[data-kandinsky]")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "./kandinsky.css";
+    link.setAttribute("data-kandinsky", "");
+    document.head.appendChild(link);
+  }
   const tools = [
     ["compass", "Compass", "compass.png"],
     ["lap", "Zone lap", "lap.png"],
@@ -15,7 +22,7 @@
     ".poe-tool-row{order:2 !important;display:flex !important;flex-wrap:nowrap !important;justify-content:flex-end !important;gap:4px !important;width:100% !important;margin:4px 0 0 !important}",
     ".poe-tool-row>.poe-tool-btn{box-sizing:border-box !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:26px !important;min-height:26px !important;max-height:26px !important;flex:0 0 26px !important;padding:0 !important;border-radius:999px !important;overflow:hidden !important;border:0 !important;background:transparent !important}",
     ".poe-tool-btn img{width:26px !important;height:26px !important;display:block;object-fit:cover;border-radius:999px;pointer-events:none}",
-    ".poe-rate-tip{position:fixed;z-index:40;padding:6px 8px;border-radius:12px;border:1px solid rgba(159,112,255,.45);background:rgba(13,9,22,.94);color:#f1eaff;font:12px/1.3 Segoe UI,sans-serif;pointer-events:none;box-sizing:border-box;white-space:nowrap;max-width:calc(100vw - 16px)}",
+    ".poe-rate-tip{position:fixed;z-index:40;padding:6px 8px;border-radius:8px;border:1px solid #232323;background:#111111;color:#ececec;font:12px/1.3 ui-sans-serif,system-ui,Segoe UI,sans-serif;pointer-events:none;box-sizing:border-box;white-space:nowrap;max-width:calc(100vw - 16px)}",
     ".poe-rate-tip.is-wrapped{white-space:normal}",
     "body.poe-town .overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .checklist-section,body.poe-town .overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .overlay-overview-grid,body.poe-town .overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .overlay-guidance-stack,body.poe-town .overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .hud-footer-row,body.poe-town .overlay-page:not(.overlay-page-timer-only):not(.is-overlay-collapsed) .overlay-onboarding-card{display:none !important}",
     "body.poe-idle .overlay-shell{opacity:.45}",
@@ -24,11 +31,11 @@
     "body.poe-closed .overlay-page,body.poe-closed .overlay-shell,body.poe-closed .overlay-hud,body.poe-closed .hud-header,body.poe-closed .hud-title-row,body.poe-closed .timer-only-header{width:max-content !important;height:auto !important;min-height:0 !important;max-height:none !important;flex:0 0 auto !important}",
     "body.poe-closed .overlay-shell{padding:8px 10px !important;overflow:hidden !important}",
     "body.poe-closed .hud-zone-title-card,body.poe-closed .hud-zone-kicker-row,body.poe-closed .hud-zone-name,body.poe-closed .hud-meta,body.poe-closed .hud-header-divider,body.poe-closed .overlay-guidance-stack,body.poe-closed .hud-footer-row,body.poe-closed .hud-footer-actions,body.poe-closed .hud-block,body.poe-closed .overlay-onboarding-card,body.poe-closed .hud-empty,body.poe-closed .poe-map-card,body.poe-closed .timer-only-heading,body.poe-closed .timer-only-main-panel,body.poe-closed .timer-only-footer{display:none !important}",
-    "body.poe-closed .overlay-page .overlay-quick-actions>.overlay-timer-control-start{color:#ffe4df !important;border-color:#ff6d5e !important;background:radial-gradient(circle at 50% 22%,rgba(255,132,116,.5),transparent 58%),linear-gradient(180deg,#9a332c,#4c1715) !important;box-shadow:0 0 12px rgba(255,84,68,.55) !important}",
+    "body.poe-closed .overlay-page .overlay-quick-actions>.overlay-timer-control-start{color:#fff !important;border-color:#dc2404 !important;background:#dc2404 !important;box-shadow:none !important}",
     "body.poe-map .overlay-guidance-stack,body.poe-map .hud-footer-row,body.poe-map .overlay-page:not(.overlay-page-timer-only) .checklist-section,body.poe-map .overlay-page:not(.overlay-page-timer-only) .overlay-overview-grid{display:none !important}",
-    ".poe-map-card{margin:0;padding:8px 10px;border-radius:14px;border:1px solid rgba(159,112,255,.35);background:rgba(13,9,22,.55)}",
-    ".poe-map-card strong{display:block;color:#fff3d8;font-size:16px}",
-    ".poe-map-card span{color:#d9a75f;font-size:12px}",
+    ".poe-map-card{margin:0;padding:8px 10px;border-radius:10px;border:1px solid #232323;background:#161616}",
+    ".poe-map-card strong{display:block;color:#ececec;font-size:16px}",
+    ".poe-map-card span{color:#f1ae03;font-size:12px}",
     ".overlay-page .overlay-shell>.poe-grip{position:absolute !important;z-index:30;-webkit-app-region:no-drag}",
     ".poe-grip.n,.poe-grip.s{left:14px;right:14px;height:7px;cursor:ns-resize}",
     ".poe-grip.e,.poe-grip.w{top:14px;bottom:14px;width:7px;cursor:ew-resize}",

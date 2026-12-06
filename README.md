@@ -1,6 +1,6 @@
 # POE2 Act Companion
 
-Private build of the Electron overlay, with separate sticky tool windows.
+Private build of the Electron overlay, with separate sticky tool windows. Version 0.8.7 uses the Kandinsky dark visual system from Pixelbot: solid near-black panels, hairline borders, and yellow only for the current action or a price.
 
 ## Install
 
