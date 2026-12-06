@@ -449,6 +449,7 @@ const ADV_MOMENTUM_NOTE = {
   liquid: "Backtest (Nov\u2013Dec 2026): buying the top 24h risers lost ~12% over the next 24h after costs. For awareness, not advice.",
   thin: "Backtest (Nov\u2013Dec 2026): buying the top 24h risers lost ~5\u201312% over the next 24h after costs. For awareness, not advice."
 };
+const ADV_REBOUND_NOTE_85 = "Ranked by the 8h cross-league model. Walk-forward test on 4 past leagues (liquid items, after 3\u201310% costs): top-10 picks +3.0% avg over 8h, 52% up; about flat over 24h. Low confidence by design. Not advice.";
 const ADV_REBOUND_NOTE = "Low confidence by design. Backtest (Nov\u2013Dec 2026, liquid items): +6.5% avg over 24h after assumed 3\u20135% costs, 55% of picks up. Not advice.";
 let advData = null;
 let advStatus = null;
@@ -508,7 +509,13 @@ function advRowRebound(it) {
     <div class="adv-top"><span class="adv-name" title="${esc(it.cat)}">${esc(it.name)}</span><span class="price">${esc(advPrice(it))}</span></div>
     <div class="adv-mid">${advSpark(it.spark, (it.mom6 || 0) >= 0)}${band}<span class="tag conf-${esc(it.conf)}">conf ${esc(it.conf)}</span><span class="tag risk-${esc(it.risk)}">risk ${esc(it.risk)}</span><span class="muted">hold ${esc(it.hold)}</span></div>
     <div class="adv-why">${esc(it.why)}${warn}</div>
+    ${it.note ? `<div class="adv-curve">8h model <span class="${(it.p8 || 0) >= 0 ? "up" : "down"}">${advPct(advMove(it.p8), 1)}</span> net \u00b7 ${esc(it.note)}</div>` : ""}
   </div>`;
+}
+function advPhaseLine(data) {
+  const ph = data && data.phase;
+  if (!ph || !ph.day) return "";
+  return `<div class="adv-phase">Day ${esc(String(ph.day))} of ${esc(data.league || "the league")} \u00b7 ${esc(ph.label)}</div>`;
 }
 function advRowMomentum(it) {
   return `<div class="adv-row">
@@ -553,8 +560,8 @@ function renderAdviser(force) {
   } else {
     const stale = age > 2 * 3600e3 ? `<div class="adv-banner is-stale">Data is ${esc(advAge(age))} old. Showing the last ranking.</div>` : "";
     const liquidCount = advData.items.filter((it) => it.liquid).length;
-    const model = advData.model === "ridge" ? "model + rebound score" : "rebound score (model starts after 7 days)";
-    const status = `<p class="adv-status muted">Data to ${esc(advClock(advData.dataTo))} \u00b7 ${prefs.thin ? advData.items.length + " items" : liquidCount + " liquid items"} \u00b7 1 div = ${esc(String(Math.round(advData.exPerDiv || 0)))} ex \u00b7 ${esc(model)}</p>`;
+    const model = advData.model === "phase85" ? "cross-league model + league clock" : advData.model === "ridge" ? "model + rebound score" : "rebound score (model starts after 7 days)";
+    const status = advPhaseLine(advData) + `<p class="adv-status muted">Data to ${esc(advClock(advData.dataTo))} \u00b7 ${prefs.thin ? advData.items.length + " items" : liquidCount + " liquid items"} \u00b7 1 div = ${esc(String(Math.round(advData.exPerDiv || 0)))} ex \u00b7 ${esc(model)}</p>`;
     if (prefs.tab === "momentum") {
       const rows = list.filter((it) => Number.isFinite(it.mom24) && it.mom24 > 0).sort((a, b) => b.mom24 - a.mom24).slice(0, 15);
       main = `${stale}<div class="adv-banner is-risky">${esc(prefs.thin ? ADV_MOMENTUM_NOTE.thin : ADV_MOMENTUM_NOTE.liquid)}</div>${status}
@@ -562,7 +569,7 @@ function renderAdviser(force) {
     } else {
       const rows = list.slice(0, 15);
       main = `${stale}${status}<div class="adv-list">${rows.map(advRowRebound).join("") || '<p class="hint">No items match these filters.</p>'}</div>
-        <p class="adv-foot muted">${esc(ADV_REBOUND_NOTE)}</p>`;
+        <p class="adv-foot muted">${esc(advData.model === "phase85" ? ADV_REBOUND_NOTE_85 : ADV_REBOUND_NOTE)}</p>`;
     }
   }
   const scroll = body.querySelector(".adv-list")?.scrollTop || 0;

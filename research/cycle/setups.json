@@ -1,0 +1,11 @@
+{
+  "horizon": 8,
+  "foundational": { "minVol24": 1000, "minBreadth": 22, "cats": ["Currency", "Omens", "Essences", "Catalysts", "Soul cores", "Fragments", "Ritual", "Abyss", "Runes", "Emotions", "Breach"] },
+  "phases": {
+    "launch": null,
+    "week1": { "minPred": 0.0, "hit": 0.77, "n": 26, "leagues": 3, "mean": 0.208, "median": 0.209, "q25": 0.029, "q75": 0.388, "perDay": 1.5 },
+    "week2": null,
+    "mid": { "minPred": 0.03, "hit": 0.57, "n": 21, "leagues": 3, "mean": 0.008, "median": 0.010, "q25": -0.174, "q75": 0.101, "perDay": 0.27 },
+    "late": { "minPred": 0.02, "hit": 0.58, "n": 85, "leagues": 3, "mean": 0.106, "median": 0.053, "q25": -0.146, "q75": 0.302, "perDay": 0.53 }
+  }
+}
