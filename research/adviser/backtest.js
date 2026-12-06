@@ -51,6 +51,7 @@ for (const [t, rs] of byT) {
     add('market, liquid (>=200 div/24h)', H, t, ok.filter(r => r.f.vol24 >= 200), mkt);
     add('drift-tool (top 3h risers >=8%)', H, t, top(r => r.chase, r => r.chase >= Math.log(1.08)), mkt);
     add('top 24h risers', H, t, top(r => r.f.mom24), mkt);
+    add('top 24h risers, liquid', H, t, top(r => r.f.mom24, r => r.f.vol24 >= 200), mkt);
     add('dip-buy (top 24h fallers)', H, t, top(r => -r.f.mom24), mkt);
     add('dip-buy, liquid', H, t, top(r => -r.f.mom24, r => r.f.vol24 >= 200), mkt);
     add('drift-tool, liquid', H, t, top(r => r.chase, r => r.chase >= Math.log(1.08) && r.f.vol24 >= 200), mkt);

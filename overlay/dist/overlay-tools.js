@@ -4,7 +4,7 @@
     ["lap", "Zone lap", "lap.png"],
     ["prices", "Prices", "prices.png"],
     ["pile", "Loot pile", "pile.png"],
-    ["drift", "Price drift", "drift.png"]
+    ["drift", "Market adviser", "drift.png"]
   ];
   const style = document.createElement("style");
   style.textContent = [

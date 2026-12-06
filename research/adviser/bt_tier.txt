@@ -7,6 +7,7 @@ adviser, liquid (>=200 div/24h)      24      92    920    2.37%    0.34%    50  
 market, liquid (>=200 div/24h)       24      92  17508   -1.91%   -2.89%    42        40    -2.65
 drift-tool (top 3h risers >=8%)      24      92    920    3.60%   -5.38%    47        50     0.54
 top 24h risers                       24      92    920   -5.11%  -12.65%    44        42    -0.87
+top 24h risers, liquid               24      92    920  -12.27%  -14.01%    38        26    -5.64
 dip-buy (top 24h fallers)            24      92    920   18.81%   10.97%    57        67     2.54
 dip-buy, liquid                      24      92    920   -0.22%    1.51%    52        49     1.19
 drift-tool, liquid                   24      92    920   -6.53%   -5.91%    44        42    -0.60
@@ -17,6 +18,7 @@ adviser, liquid (>=200 div/24h)      48      88    880    5.33%    1.87%    53  
 market, liquid (>=200 div/24h)       48      88  16772   -1.05%   -2.66%    45        32    -0.66
 drift-tool (top 3h risers >=8%)      48      88    880    2.37%   -7.49%    46        50    -0.19
 top 24h risers                       48      88    880   -6.31%  -14.44%    45        43    -0.45
+top 24h risers, liquid               48      88    880  -16.65%  -15.23%    36        22    -4.59
 dip-buy (top 24h fallers)            48      88    880   27.22%   12.59%    56        70     3.50
 dip-buy, liquid                      48      88    880    2.64%    1.98%    52        56     0.65
 drift-tool, liquid                   48      88    880  -11.02%  -11.74%    39        31    -1.25
@@ -35,6 +37,7 @@ stability (24h, mean net/pick, first half | second half; split at 2026-11-24):
   market, liquid (>=200 div/24h)         -3.22% |   -0.38%
   drift-tool (top 3h risers >=8%)         1.53% |    5.89%
   top 24h risers                         -6.00% |   -4.13%
+  top 24h risers, liquid                -13.51% |  -10.90%
   dip-buy (top 24h fallers)              15.51% |   22.51%
   dip-buy, liquid                        -0.68% |    0.29%
   drift-tool, liquid                     -5.42% |   -7.73%

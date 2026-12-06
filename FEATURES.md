@@ -1,8 +1,8 @@
-# POE2 Act Companion Overlay 0.8.3
+# POE2 Act Companion Overlay 0.8.4
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v0.8.3](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.3)
+Release: [v0.8.4](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.4)
 
 ## Overlay
 
@@ -50,12 +50,12 @@ Each tool is its own small window. Open one from its gold icon or from the tray.
 | Clock | Zone lap | Time spent in the current area. Starts on zone entry even if this window was closed. |
 | Coins | Prices | Live poe.ninja prices for the items you chose, in exalted, chaos, or divine by value. |
 | Sack | Loot pile | Paused. GGG has no Path of Exile 2 stash API yet, so the stash scan is off. |
-| Chart | Price drift | Items whose poe.ninja price moved about 8% or more since the previous snapshot. |
+| Chart | Market adviser | Liquid exchange items that dipped below their 7-day level and tend to recover over the next 24 to 48 hours. Each one shows an expected range, confidence, risk, and hold window. A separate Momentum (risky) tab lists the fastest risers, for awareness only. |
 | Sun | Divine rate | Hover only. League name, chaos per divine, and exalted per chaos. |
 
 ### Price format
 
-Every price in the app uses the same format: Prices, the picker, Price drift, Loot pile, and the divine rate.
+Every price in the app uses the same format: Prices, the picker, Market adviser, Loot pile, and the divine rate.
 
 - Under 1 chaos: exalted, for example `7 ex`.
 - From 1 chaos up to under 1 divine: chaos, for example `12.5c`.
@@ -72,11 +72,31 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 - The picker has a search box.
 - The current league is taken from poe.ninja and stored with the price book.
 
-### Price drift
+### Market adviser
 
-- A price snapshot is kept about every three hours while a prices, rate, or drift window is open.
-- The popup compares the latest snapshot with the one before it and lists the larger moves.
-- The first comparison appears only after two snapshots exist, so not on the first launch.
+Replaces Price drift. It opens from the same chart icon and the same tray item. The old drift snapshots are deleted.
+
+**Data**
+- The source is GGG's public Currency Exchange history (`web.poecdn.com/api/currency-exchange/poe2/<hour>`). It needs no login and no POESESSID.
+- The app downloads one hourly file at about 5 minutes past each hour, plus up to 2 minutes of random delay. That is roughly 2 MB a day.
+- On the first run it downloads the last 7 days (168 hourly files, about 15 MB) in the background, one request every 0.4 s. This usually finishes in 1 to 3 minutes.
+- Only the current league is kept, in compact files under `%APPDATA%\poe2-act-companion-overlay\market\<league>\` (about 20 KB per hour). Files older than 14 days are deleted.
+- When the challenge league changes, the old league's history is removed and the 7-day download runs again.
+- The log is `market-adviser.log` in the same folder as the app settings.
+
+**Scoring**
+- After each new hour, a hidden background process (no console window) scores every item. It writes `market\adviser.json` and exits. A run takes well under a second.
+- Prices are in divine, from hourly volume-weighted trades. Divine, Exalted, and Chaos are the reference currencies and are not ranked.
+- Main tab, **Dip recovery**: items trading below their 7-day level with demand intact, ranked by a model that is refit every hour on the stored history (once 7 days exist) and blended with a simple rebound score.
+- Each row shows the price, a 7-day sparkline, the expected 24-hour range, confidence, risk, the hold window (24h or 48h), why it was picked, and any warnings: still falling, listings piling up, buyers thin, already pumped, wide spread.
+- Confidence is deliberately low. In the Nov to Dec 2026 backtest, liquid picks averaged about +6.5% over 24 hours after assumed 3 to 5% costs, and about 55% of picks went up. That is not advice.
+- **Momentum (risky)** tab: the fastest 24-hour risers, with a warning line. In the same backtest, buying them lost about 12% over the next 24 hours.
+
+**Filters and states**
+- By default only liquid items are shown, meaning at least 200 divine traded in 24 hours. Tick **Include thin items** to go down to 20 divine. There is also a category filter.
+- **First run:** the popup shows download progress, then the ranking.
+- **Stale data:** a grey banner after 2 hours without fresh data, and the ranking is hidden after 6 hours.
+- **Offline:** the popup shows the feed error and retries every 10 minutes.
 
 ### Loot pile
 
@@ -99,6 +119,7 @@ Every price in the app uses the same format: Prices, the picker, Price drift, Lo
 - Greater and Perfect orbs are told apart by the II / III mark on the icon.
 - Settings > Price badges turns it on or off. It is on by default.
 - How it works: the app takes a screenshot of the game screen (2 per second when the panels are closed, 10 per second while they are open) and checks only the inventory and stash panels. It does not read game memory, does not send any input, and does not touch game files.
+- 0.8.4: Price drift is replaced by the Market adviser. It keeps hourly Currency Exchange history and runs a hidden scoring job. The main tab shows dip recovery with a range, confidence, risk, and hold window. The Momentum (risky) tab shows the backtest warning.
 - 0.8.3: badges for a panel hide on the first frame after you close it (stash and inventory are tracked separately). Capture runs at 10 frames per second while badges are up, and drops back to 2 when they are not.
 - 0.8.2: the badge layer is now visible over the game. A click-through window on Windows needs a layered opacity set, which the earlier builds never did.
 - Settings shows whether the badge layer is on screen. A short log of window events is kept in price-badges.log in the app data folder (no screen content).

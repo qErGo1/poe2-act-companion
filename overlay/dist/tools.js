@@ -7,7 +7,7 @@ const TITLES = {
   rate: "Divine rate",
   prices: "Prices",
   pile: "Loot pile",
-  drift: "Price drift",
+  drift: "Market adviser",
   filter: "Loot filter"
 };
 const TYPES = ["Currency", "Fragments", "Essences", "Runes", "SoulCores", "UncutGems", "LineageSupportGems", "Omens", "Expedition", "Ritual", "Delirium", "Breach", "Abyss", "Ultimatum"];
@@ -57,6 +57,7 @@ function clock(ms) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
 
+(() => { const st = loadState(); if (st.snaps) { delete st.snaps; saveState(st); } })();
 const body = document.getElementById("body");
 let snap = null;
 let lap = loadState().lap || null;
@@ -272,14 +273,9 @@ async function pullBook(force) {
     exalted: typeof exaltedLine?.primaryValue === "number" && exaltedLine.primaryValue > 0 ? exaltedLine.primaryValue : null
   };
   const book = { at: Date.now(), league, chaosPerDivine, rates, items };
-  const snaps = state.snaps || [];
-  const last = [...snaps].reverse().find((row) => row.league === league);
-  if (!last || Date.now() - last.at >= 3 * 60 * 60 * 1000) {
-    const prices = {};
-    for (const item of items) prices[item.id] = item.divine;
-    snaps.push({ at: Date.now(), league, prices });
-  }
-  saveState({ ...loadState(), league, book, snaps: snaps.slice(-12), lap });
+  const next = { ...loadState(), league, book, lap };
+  delete next.snaps; // old Price drift snapshots are no longer used
+  saveState(next);
   return book;
 }
 
@@ -448,24 +444,156 @@ function startPileScan() {
   scan.then(paint).catch((error) => paint({ ok: false, message: error.message }));
 }
 
-function renderDrift() {
-  const state = loadState();
-  const snaps = (state.snaps || []).filter((row) => row.league === state.book?.league);
-  if (snaps.length < 2) {
-    body.innerHTML = `<p class="hint">The first comparison appears 3 hours after the first price pull.</p>`;
-    return;
+// ---- Market adviser (replaces Price drift; same tool id "drift", icon and slot) ----
+const ADV_MOMENTUM_NOTE = {
+  liquid: "Backtest (Nov\u2013Dec 2026): buying the top 24h risers lost ~12% over the next 24h after costs. For awareness, not advice.",
+  thin: "Backtest (Nov\u2013Dec 2026): buying the top 24h risers lost ~5\u201312% over the next 24h after costs. For awareness, not advice."
+};
+const ADV_REBOUND_NOTE = "Low confidence by design. Backtest (Nov\u2013Dec 2026, liquid items): +6.5% avg over 24h after assumed 3\u20135% costs, 55% of picks up. Not advice.";
+let advData = null;
+let advStatus = null;
+let advRenderedKey = "";
+function advPrefs() {
+  const p = loadState().adviser || {};
+  return { tab: p.tab === "momentum" ? "momentum" : "rebound", thin: Boolean(p.thin), cat: typeof p.cat === "string" ? p.cat : "" };
+}
+function setAdvPrefs(patch) {
+  const st = loadState();
+  st.adviser = { ...advPrefs(), ...patch };
+  saveState(st);
+  renderAdviser(true);
+}
+function advPct(x, digits = 0) {
+  if (x == null || !Number.isFinite(x)) return "\u2014";
+  const v = 100 * x;
+  return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(digits) + "%";
+}
+function advMove(logRet) { return Number.isFinite(logRet) ? Math.exp(logRet) - 1 : null; }
+function advClock(ms) {
+  try { return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch { return ""; }
+}
+function advAge(ms) {
+  const m = Math.max(0, Math.round(ms / 60000));
+  return m < 90 ? `${m} min` : `${(m / 60).toFixed(m < 600 ? 1 : 0)} h`;
+}
+function advSpark(points, rising) {
+  const vals = (points || []).filter((v) => Number.isFinite(v) && v > 0);
+  if (vals.length < 2) return '<svg class="adv-spark" viewBox="0 0 64 16"></svg>';
+  const logs = (points || []).map((v) => (Number.isFinite(v) && v > 0 ? Math.log(v) : null));
+  const ok = logs.filter((v) => v != null);
+  const lo = Math.min(...ok), hi = Math.max(...ok), span = hi - lo || 1;
+  const n = logs.length;
+  let d = "";
+  logs.forEach((v, i) => {
+    if (v == null) return;
+    const x = (i / (n - 1)) * 62 + 1;
+    const y = 15 - ((v - lo) / span) * 14;
+    d += (d ? " L" : "M") + x.toFixed(1) + " " + y.toFixed(1);
+  });
+  return `<svg class="adv-spark ${rising ? "is-up" : "is-down"}" viewBox="0 0 64 16" preserveAspectRatio="none"><path d="${d}"/></svg>`;
+}
+function advPrice(item) {
+  const format = window.poePriceFormat;
+  const rates = advData && advData.rates && (advData.rates.chaos || advData.rates.exalted) ? advData.rates : (format ? format.ratesFromBook(loadState().book) : null);
+  return format ? format.formatPrice(item.price, rates) : num(item.price) + " div";
+}
+function advFiltered(prefs) {
+  const items = (advData && advData.items) || [];
+  return items.filter((it) => (prefs.thin || it.liquid) && (!prefs.cat || it.cat === prefs.cat));
+}
+function advRowRebound(it) {
+  const band = it.band ? `<span class="${it.band[0] + it.band[1] >= 0 ? "up" : "down"}">${advPct(it.band[0])}\u2026${advPct(it.band[1])}</span> <span class="muted">24h</span>` : '<span class="muted">range n/a</span>';
+  const warn = it.warn && it.warn.length ? ` <span class="adv-warn">\u26a0 ${esc(it.warn.join(", "))}</span>` : "";
+  return `<div class="adv-row">
+    <div class="adv-top"><span class="adv-name" title="${esc(it.cat)}">${esc(it.name)}</span><span class="price">${esc(advPrice(it))}</span></div>
+    <div class="adv-mid">${advSpark(it.spark, (it.mom6 || 0) >= 0)}${band}<span class="tag conf-${esc(it.conf)}">conf ${esc(it.conf)}</span><span class="tag risk-${esc(it.risk)}">risk ${esc(it.risk)}</span><span class="muted">hold ${esc(it.hold)}</span></div>
+    <div class="adv-why">${esc(it.why)}${warn}</div>
+  </div>`;
+}
+function advRowMomentum(it) {
+  return `<div class="adv-row">
+    <div class="adv-top"><span class="adv-name" title="${esc(it.cat)}">${esc(it.name)}</span><span class="price">${esc(advPrice(it))}</span></div>
+    <div class="adv-mid">${advSpark(it.spark, true)}<span class="up">${advPct(advMove(it.mom24))}</span> <span class="muted">24h</span><span class="${(it.mom6 || 0) >= 0 ? "up" : "down"}">${advPct(advMove(it.mom6))}</span> <span class="muted">6h \u00b7 ${esc(String(it.vol24))} div/24h \u00b7 risk ${esc(it.risk)}</span></div>
+  </div>`;
+}
+function renderAdviser(force) {
+  const prefs = advPrefs();
+  const st = advStatus || {};
+  const now = Date.now();
+  const age = advData ? now - advData.dataTo : Infinity;
+  const key = [prefs.tab, prefs.thin, prefs.cat, advData && advData.generatedAt, st.phase, st.have, Math.floor(age / 600000), st.lastError].join("|");
+  if (!force && key === advRenderedKey) return;
+  advRenderedKey = key;
+  const list = advFiltered(prefs);
+  const cats = [...new Set(((advData && advData.items) || []).filter((it) => prefs.thin || it.liquid).map((it) => it.cat))].sort();
+  const head = `<div class="adv-bar">
+      <button type="button" class="tab${prefs.tab === "rebound" ? " is-on" : ""}" data-tab="rebound">Dip recovery</button>
+      <button type="button" class="tab${prefs.tab === "momentum" ? " is-on" : ""}" data-tab="momentum">Momentum (risky)</button>
+    </div>
+    <div class="adv-filters">
+      <select id="adv-cat"><option value="">All categories</option>${cats.map((c) => `<option value="${esc(c)}"${c === prefs.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      <label class="chip"><input type="checkbox" id="adv-thin"${prefs.thin ? " checked" : ""}> Include thin items</label>
+    </div>`;
+  let main = "";
+  if (!advData || !advData.items) {
+    if (st.phase === "backfill" || st.phase === "updating" || st.phase === "starting" || st.phase === "scoring") {
+      const have = st.have || 0, need = st.need || 168;
+      main = `<p class="kicker">First run</p><p class="hint">Building market history: ${have} of ${need} hours downloaded (one-time, about 15 MB).</p>
+        <div class="adv-progress"><span style="width:${Math.min(100, Math.round((100 * have) / need))}%"></span></div>
+        <p class="hint muted">${st.phase === "scoring" ? "Scoring items now\u2026" : "The first ranking appears when this finishes, usually within 5 minutes."}</p>`;
+    } else if (st.lastError) {
+      main = `<p class="hint">Can't reach the Currency Exchange feed yet (${esc(st.lastError)}). Retrying every 10 minutes.</p>`;
+    } else {
+      main = `<p class="hint">Waiting for market data\u2026</p>`;
+    }
+  } else if (advData.hours <= advData.minHours) {
+    main = `<p class="hint">Need ${advData.minHours - advData.hours + 1} more hour(s) of history before ranking.</p>`;
+  } else if (age > 6 * 3600e3) {
+    main = `<div class="adv-banner is-stale">Market data is ${esc(advAge(age))} old (last hour ended ${esc(advClock(advData.dataTo))}). The ranking is hidden until fresh data arrives.${st.lastError ? " " + esc(st.lastError) : ""}</div>`;
+  } else {
+    const stale = age > 2 * 3600e3 ? `<div class="adv-banner is-stale">Data is ${esc(advAge(age))} old. Showing the last ranking.</div>` : "";
+    const liquidCount = advData.items.filter((it) => it.liquid).length;
+    const model = advData.model === "ridge" ? "model + rebound score" : "rebound score (model starts after 7 days)";
+    const status = `<p class="adv-status muted">Data to ${esc(advClock(advData.dataTo))} \u00b7 ${prefs.thin ? advData.items.length + " items" : liquidCount + " liquid items"} \u00b7 1 div = ${esc(String(Math.round(advData.exPerDiv || 0)))} ex \u00b7 ${esc(model)}</p>`;
+    if (prefs.tab === "momentum") {
+      const rows = list.filter((it) => Number.isFinite(it.mom24) && it.mom24 > 0).sort((a, b) => b.mom24 - a.mom24).slice(0, 15);
+      main = `${stale}<div class="adv-banner is-risky">${esc(prefs.thin ? ADV_MOMENTUM_NOTE.thin : ADV_MOMENTUM_NOTE.liquid)}</div>${status}
+        <div class="adv-list">${rows.map(advRowMomentum).join("") || '<p class="hint">Nothing is rising right now.</p>'}</div>`;
+    } else {
+      const rows = list.slice(0, 15);
+      main = `${stale}${status}<div class="adv-list">${rows.map(advRowRebound).join("") || '<p class="hint">No items match these filters.</p>'}</div>
+        <p class="adv-foot muted">${esc(ADV_REBOUND_NOTE)}</p>`;
+    }
   }
-  const prev = snaps[snaps.length - 2].prices;
-  const now = snaps[snaps.length - 1].prices;
-  const rows = [];
-  for (const item of state.book?.items || []) {
-    if (!prev[item.id] || !now[item.id]) continue;
-    const pct = ((now[item.id] - prev[item.id]) / prev[item.id]) * 100;
-    if (Math.abs(pct) >= 8) rows.push({ id: item.id, name: item.name, pct, now: now[item.id] });
+  const scroll = body.querySelector(".adv-list")?.scrollTop || 0;
+  body.classList.add("adv");
+  body.innerHTML = head + main;
+  const listNode = body.querySelector(".adv-list");
+  if (listNode && !force) listNode.scrollTop = scroll;
+  body.querySelectorAll(".tab").forEach((btn) => { btn.onclick = () => setAdvPrefs({ tab: btn.dataset.tab }); });
+  const sel = document.getElementById("adv-cat");
+  if (sel) sel.onchange = () => setAdvPrefs({ cat: sel.value });
+  const thin = document.getElementById("adv-thin");
+  if (thin) thin.onchange = () => setAdvPrefs({ thin: thin.checked, cat: "" });
+}
+async function pollAdviser() {
+  if (typeof api.marketAdvice !== "function") {
+    body.innerHTML = '<p class="hint">The market adviser needs the app\'s background service.</p>';
+    return 60000;
   }
-  rows.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
-  body.innerHTML = rows.slice(0, 4).map((row) => `<p class="trend"><span>${esc(row.name)} <span class="muted">${esc(price(row.now, state.book, row.id))}</span></span><span class="${row.pct >= 0 ? "up" : "down"}">${row.pct >= 0 ? "+" : ""}${row.pct.toFixed(0)}%</span></p>`).join("")
-    || `<p class="hint">Nothing has moved 8% or more.</p>`;
+  try {
+    const res = await api.marketAdvice(advData ? advData.generatedAt : 0);
+    advStatus = res && res.status || null;
+    if (res && res.advice) advData = res.advice;
+  } catch { /* keep the last data */ }
+  renderAdviser(false);
+  const busy = !advData || (advStatus && /backfill|scoring|starting|updating/.test(advStatus.phase));
+  return busy ? 3000 : 30000;
+}
+function startAdviser() {
+  void pullBook(false).catch(() => {}); // only for the shared price format fallback
+  const loop = async () => { const wait = await pollAdviser(); setTimeout(loop, wait); };
+  void loop();
 }
 
 async function renderFilter() {
@@ -491,7 +619,7 @@ function boot() {
   if (tool === "prices") void pullBook(false).then(() => renderPrices());
   if (tool === "picker") void pullBook(false).then(renderPicker);
   if (tool === "pile") renderPile();
-  if (tool === "drift") void pullBook(false).then(renderDrift);
+  if (tool === "drift") startAdviser();
   if (tool === "filter") void renderFilter();
 }
 
@@ -521,7 +649,6 @@ setInterval(() => {
 window.addEventListener("storage", (event) => {
   if (event.key !== KEY) return;
   if (tool === "prices") void pullBook(false).then(renderPrices);
-  if (tool === "drift") renderDrift();
 });
 try {
   new BroadcastChannel("poe2-tools").addEventListener("message", () => {
@@ -559,12 +686,11 @@ function installResize() {
 }
 installResize();
 boot();
-if (tool === "prices" || tool === "rate" || tool === "drift") {
+if (tool === "prices" || tool === "rate") {
   setInterval(() => {
     void pullBook(false).then((book) => {
       if (tool === "prices") renderPrices();
       if (tool === "rate") renderRate(book);
-      if (tool === "drift") renderDrift();
     }).catch(() => { /* keep the last prices */ });
   }, 10 * 60 * 1000 + 5000);
 }

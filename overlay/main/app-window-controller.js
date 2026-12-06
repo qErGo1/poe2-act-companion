@@ -533,7 +533,7 @@ const TOOL_WINDOWS = {
     rate: { width: 230, height: 124 },
     prices: { width: 340, height: 176 },
     pile: { width: 300, height: 200 },
-    drift: { width: 320, height: 168 },
+    drift: { width: 400, height: 470 },
     filter: { width: 280, height: 128 },
     picker: { width: 720, height: 520 }
 };
@@ -689,7 +689,7 @@ function runRefreshTrayMenu() {
                 { label: 'Zone lap', click: () => this.openToolWindow('lap') },
                 { label: 'Prices', click: () => this.openToolWindow('prices') },
                 { label: 'Loot pile', click: () => this.openToolWindow('pile') },
-                { label: 'Price drift', click: () => this.openToolWindow('drift') }
+                { label: 'Market adviser', click: () => this.openToolWindow('drift') }
             ]
         },
         ...(require('./services/stash-service').STASH_API_ENABLED ? [{
