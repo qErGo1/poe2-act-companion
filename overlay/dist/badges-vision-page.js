@@ -30,7 +30,7 @@
       const cw = r.cw || 1, ch = r.ch || 1;
       const f = cw > 1 || ch > 1 ? V.itemRefFeatures(icon, cw, ch) : V.refFeatures(icon, { fill: 0.96 });
       out.push({ id: r.id, name: r.name, group: r.group, kind: r.kind || "cur", cw, ch, f });
-      if (r.kind !== "base") prices.set(r.id, { divine: r.divine, approx: Boolean(r.approx) });
+      if (r.kind !== "base") prices.set(r.id, { divine: r.divine, approx: Boolean(r.approx), more: Boolean(r.more) });
     }
     return out;
   }
@@ -159,7 +159,7 @@
       if (!price || !(price.divine > 0)) continue;
       const region = c.region || "inventory";
       const unique = c.ref.kind === "unique";
-      const cell = { x: c.x, y: c.y, w: c.w, h: c.h, text: (price.approx ? "~" : "") + fmt.formatPrice(price.divine, rates, c.ref.id), id: c.ref.id, region, kind: unique ? "unique" : "cur", u: c.item ? c.w / (c.ref.cw || 1) : c.h };
+      const cell = { x: c.x, y: c.y, w: c.w, h: c.h, text: (price.approx ? "~" : "") + fmt.formatPrice(price.divine, rates, c.ref.id) + (price.more ? "+" : ""), id: c.ref.id, region, kind: unique ? "unique" : "cur", u: c.item ? c.w / (c.ref.cw || 1) : c.h };
       const key = region + ":" + c.x + "," + c.y;
       state.held.set(key, { cell, until: now + GRACE_MS });
       seen.add(key);
@@ -321,7 +321,7 @@
     api.on("badges:prices", (update) => {
       if (!update) return;
       rates = update.rates || rates;
-      for (const [id, divine, approx] of update.prices || []) prices.set(id, { divine, approx: Boolean(approx) });
+      for (const [id, divine, approx, more] of update.prices || []) prices.set(id, { divine, approx: Boolean(approx), more: Boolean(more) });
     });
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
