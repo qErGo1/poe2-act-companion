@@ -1,7 +1,8 @@
 "use strict";
 // Price badges: small prices over currency-type items and uniques in the inventory and stash.
 // Prices: poe.ninja first; items poe.ninja leaves out (thin essences etc.) fall back to the public
-// Currency Exchange history the market adviser keeps, then to poe2scout. Uniques come from poe2scout.
+// Currency Exchange history the market adviser keeps, then to poe2scout. Uniques come from poe.ninja's
+// unique pages (stash overview), with poe2scout only for uniques poe.ninja does not list.
 // Read-only screen capture of the game's display only. No input, no memory reads, no game files.
 // Main side: settings, poe.ninja data, icon cache, and two windows:
 //  - a hidden vision window that captures the screen at 2 fps and finds/matches slots,
@@ -23,8 +24,13 @@ const SCOUT = "https://api.poe2scout.com/poe2";
 const SCOUT_UA = "POE2ActCompanion/0.8.6 (+https://github.com/qErGo1/poe2-act-companion)";
 const SCOUT_CURRENCY = ["currency", "fragments", "runes", "essences", "ultimatum", "expedition", "ritual", "breach", "abyss", "lineagesupportgems", "delirium", "idol", "verisium", "vaal"];
 const SCOUT_UNIQUES = ["accessory", "armour", "flask", "jewel", "weapon", "sanctum"];
-// Below this many listings a poe2scout unique price is mostly noise (one-off asks), so no badge.
+// poe.ninja PoE2 unique pages: /poe2/economy/<league>/unique-armours etc. (every unique category it lists).
+const NINJA_UNIQUES = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueJewels", "UniqueCharms", "UniqueTablets", "UniqueSanctumRelics"];
+// Below this many listings a unique price is mostly noise (one-off asks), so no badge.
+const NINJA_UNIQUE_MIN_LISTINGS = 10;
 const UNIQUE_MIN_LISTINGS = 20;
+// Runemastered/Runeforged copies share the plain unique's art; a copy worth this much more adds a "+".
+const VARIANT_MORE = 2;
 // Fallback currency prices need some real trades behind them.
 const CX_MIN_UNITS = 10, CX_MIN_HOURS = 3;
 const SCOUT_MIN_LISTINGS = 10;
@@ -125,7 +131,7 @@ async function loadBook() {
     const items = new Map();
     const names = new Set();
     let rates = null;
-    const stats = { ninja: 0, cx: 0, scout: 0, unpriced: 0, uniques: 0, uniquesPriced: 0 };
+    const stats = { ninja: 0, cx: 0, scout: 0, unpriced: 0, uniques: 0, uniquesPriced: 0, uniquesMore: 0, uniquesScout: 0 };
     for (const type of TYPES) {
         try {
             const url = new URL(NINJA + "/exchange/current/overview");
@@ -192,18 +198,55 @@ async function loadBook() {
         if (list.some((o) => o.tier > tier && !o.item.approx && o.item.divine < item.divine)) { stats[item.src] = Math.max(0, (stats[item.src] || 1) - 1); stats.unpriced++; item.divine = null; item.src = "unpriced"; }
     }
     const baseArts = new Set(loadBasePack().map((b) => b.art));
+    // Uniques from poe.ninja. Lines are per base (plain, Runeforged, Runemastered) but share one art,
+    // so group by art: price = the plain uncorrupted copy (most listings), "+" when a copy is worth far more.
+    const byArt = new Map();
+    for (const type of NINJA_UNIQUES) {
+        try {
+            const url = new URL(NINJA + "/stash/current/item/overview");
+            url.searchParams.set("league", league);
+            url.searchParams.set("type", type);
+            const page = await getJson(url);
+            for (const line of (page && page.lines) || []) {
+                const info = genInfo(line.icon);
+                if (!info || !info.art || !line.name) continue;
+                if (!byArt.has(info.art)) byArt.set(info.art, { info, icon: line.icon, lines: [] });
+                byArt.get(info.art).lines.push(line);
+            }
+        }
+        catch { /* one category failing should not drop the rest */ }
+    }
+    const isVariant = (l) => /^Rune(mastered|forged) /.test(l.baseType || "");
+    const ninjaArts = new Set();
+    for (const [art, g] of byArt) {
+        ninjaArts.add(art);
+        // A unique drawn with plain base art cannot be told apart from rares of that base.
+        if (baseArts.has(art)) continue;
+        const pool = g.lines.filter((l) => !l.corrupted).length ? g.lines.filter((l) => !l.corrupted) : g.lines;
+        const plain = pool.filter((l) => !isVariant(l));
+        const pick = (plain.length ? plain : pool).slice().sort((a, b) => (b.listingCount || 0) - (a.listingCount || 0))[0];
+        const priced = pick.primaryValue > 0 && (pick.listingCount || 0) >= NINJA_UNIQUE_MIN_LISTINGS;
+        const more = priced && pool.some((l) => l !== pick && l.primaryValue > pick.primaryValue * VARIANT_MORE && (l.listingCount || 0) >= 3);
+        const id = "unique:" + art;
+        items.set(id, { id, name: pick.name, base: pick.baseType || "", image: g.icon, divine: priced ? pick.primaryValue : null, approx: true, more, kind: "unique", cw: g.info.w, ch: g.info.h, src: "ninja" });
+        stats.uniques++;
+        if (priced) stats.uniquesPriced++;
+        if (more) stats.uniquesMore++;
+    }
+    // poe2scout only for uniques poe.ninja does not list (kept as references even when unpriced).
     for (const cat of SCOUT_UNIQUES) {
         try {
             const page = await scoutJson(`/Leagues/${L}/Uniques/ByCategory?Category=${cat}&Page=1&PerPage=250`);
             for (const it of (page && page.Items) || []) {
                 const info = genInfo(it.IconUrl);
                 if (!info || !it.Name) continue;
-                // A unique drawn with plain base art cannot be told apart from rares of that base.
-                if (info.art && baseArts.has(info.art)) continue;
+                if (info.art && (baseArts.has(info.art) || ninjaArts.has(info.art))) continue;
+                const id = "unique:" + (info.art || it.Name);
+                if (items.has(id)) continue;
                 const priced = it.CurrentPrice > 0 && (it.CurrentQuantity || 0) >= UNIQUE_MIN_LISTINGS && exPerDiv > 0;
-                const id = "unique:" + (it.UniqueItemId || it.Name);
-                items.set(id, { id, name: it.Name, base: it.Type || "", image: it.IconUrl.replace(".com//", ".com/"), divine: priced ? it.CurrentPrice / exPerDiv : null, approx: true, kind: "unique", cw: info.w, ch: info.h });
+                items.set(id, { id, name: it.Name, base: it.Type || "", image: it.IconUrl.replace(".com//", ".com/"), divine: priced ? it.CurrentPrice / exPerDiv : null, approx: true, kind: "unique", cw: info.w, ch: info.h, src: "scout" });
                 stats.uniques++;
+                stats.uniquesScout++;
                 if (priced) stats.uniquesPriced++;
             }
         }
@@ -328,7 +371,7 @@ class PriceBadges {
                     try {
                         const bitmap = await iconBitmap(item.image, item.cw, item.ch);
                         if (bitmap)
-                            out.push({ id: item.id, name: item.name, group: item.image, kind: item.kind, cw: item.cw, ch: item.ch, divine: item.divine, approx: Boolean(item.approx), ...bitmap });
+                            out.push({ id: item.id, name: item.name, group: item.image, kind: item.kind, cw: item.cw, ch: item.ch, divine: item.divine, approx: Boolean(item.approx), more: Boolean(item.more), ...bitmap });
                     }
                     catch { /* skip this icon */ }
                 }
@@ -416,7 +459,7 @@ class PriceBadges {
         if (this.book && Date.now() - this.book.at >= PRICE_TTL_MS && !this.bookPromise) {
             void this.ensureBook().then((book) => {
                 if (book && this.vision && !this.vision.isDestroyed())
-                    this.vision.webContents.send("badges:prices", { rates: book.rates, prices: book.items.map((item) => [item.id, item.divine, Boolean(item.approx)]) });
+                    this.vision.webContents.send("badges:prices", { rates: book.rates, prices: book.items.map((item) => [item.id, item.divine, Boolean(item.approx), Boolean(item.more)]) });
             });
         }
     }
