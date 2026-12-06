@@ -50,7 +50,7 @@ Each tool is its own small window. Open one from its gold icon or from the tray.
 | Clock | Zone lap | Time spent in the current area. Starts on zone entry even if this window was closed. |
 | Coins | Prices | Live poe.ninja prices for the items you chose, in exalted, chaos, or divine by value. |
 | Sack | Loot pile | Paused. GGG has no Path of Exile 2 stash API yet, so the stash scan is off. |
-| Chart | Market adviser | Liquid exchange items that dipped below their 7-day level and tend to recover over the next 24 to 48 hours. Each one shows an expected range, confidence, risk, and hold window. A separate Momentum (risky) tab lists the fastest risers, for awareness only. |
+| Chart | Market adviser | Liquid exchange items that dipped and tend to recover over the next 8 hours, with the league day and phase on top. Each one shows an expected range, confidence, risk, hold window, and a note on the item's league-cycle curve. A separate Momentum (risky) tab lists the fastest risers, for awareness only. Rare pop-up alerts for strong setups on foundational items. |
 | Sun | Divine rate | Hover only. League name, chaos per divine, and exalted per chaos. |
 
 ### Price format
@@ -87,10 +87,21 @@ Replaces Price drift. It opens from the same chart icon and the same tray item. 
 **Scoring**
 - After each new hour, a hidden background process (no console window) scores every item. It writes `market\adviser.json` and exits. A run takes well under a second.
 - Prices are in divine, from hourly volume-weighted trades. Divine, Exalted, and Chaos are the reference currencies and are not ranked.
-- Main tab, **Dip recovery**: items trading below their 7-day level with demand intact, ranked by a model that is refit every hour on the stored history (once 7 days exist) and blended with a simple rebound score.
-- Each row shows the price, a 7-day sparkline, the expected 24-hour range, confidence, risk, the hold window (24h or 48h), why it was picked, and any warnings: still falling, listings piling up, buyers thin, already pumped, wide spread.
-- Confidence is deliberately low. In the Nov to Dec 2026 backtest, liquid picks averaged about +6.5% over 24 hours after assumed 3 to 5% costs, and about 55% of picks went up. That is not advice.
-- **Momentum (risky)** tab: the fastest 24-hour risers, with a warning line. In the same backtest, buying them lost about 12% over the next 24 hours.
+- **League clock (0.8.5):** the app knows when each PoE2 league opened (built-in table: Dawn of the Hunt, Rise of the Abyssal, Fate of the Vaal, Runes of Aldur, Forbidden Rites). For a new league it finds the first trading hour in the same GGG feed (about 15 small requests, once) and stores it in `market\meta.json`. The first download never goes back past the league start.
+- The top line shows the league day and phase, for example "Day 93 of Forbidden Rites · late league: inflation phase". Phases come from five leagues of hourly history (prices in divines): launch (first 3 days, scarcity spike falling fast), week 1 (post-launch deflation), week 2 (still deflating, mid-tier omens soften), weeks 3–4 (settling), late league (inflation phase).
+- Main tab, **Dip recovery**: items ranked by a model trained across all five past leagues. It uses the 0.8.4 recovery signals (6/24/72-hour moves, distance from the 7-day level, volume, listings, spread) plus league age, the item group's league-cycle curve and the item's move against that curve. Before day 4 of a league, or if the league start is unknown, it falls back to the 0.8.4 model.
+- Each row shows the price, a 7-day sparkline, the expected 24-hour range, confidence, risk, the hold window, why it was picked, any warnings (still falling, listings piling up, buyers thin, already pumped, wide spread), and a curve note: the 8-hour model expectation after costs, what the group's curve usually does in the next 24 hours at this league age, and how far the item has moved against the curve over 72 hours.
+- Confidence is deliberately low. In a walk-forward test on four past leagues (train on earlier leagues, test on the next; liquid items; after 3–10% costs), the top 10 picks averaged +3.0% over 8 hours with 52% going up, and were about flat over 24 hours. The league-cycle curve alone did not beat the market. That is not advice. The full cross-check is in `research/poe2-league-cycle-economy.md`.
+- **Momentum (risky)** tab: the fastest 24-hour risers, with a warning line. In backtests, buying them lost about 12% over the next 24 hours.
+
+**Alerts (0.8.5)**
+- A small pop-up appears when an 8-hour buy setup clears a strict per-phase bar on a liquid, foundational item: at least 1000 divine traded in 24 hours, traded in at least 22 of the last 24 hours, and one of Currency, Omens, Essences, Catalysts, Soul cores, Fragments, Ritual, Abyss, Runes, Emotions or Breach.
+- Bars and their measured hit rates (out of sample, after costs): week 1 77% of 26 past cases; weeks 3–4 57% of 21; late league 58% of 85. Launch and week 2: nothing cleared the bar, so there are no alerts then. Expect about 0–1.5 alerts a day, usually around 0.5.
+- The pop-up shows the item, its price, the past 8-hour range of the setup (middle half), the hit rate and number of cases, a one-line reason, and a reminder that prices can fall instead.
+- It never takes focus. It appears next to the overlay, lets clicks pass through except on its buttons, and hides after 15 seconds (it waits while the mouse is on a button). Buttons: **Open adviser**, **Mute this item 24h**, **Dismiss**. No sound.
+- Each item alerts at most once per 24 hours. Alerts are never shown on data older than 2 hours.
+- Settings → **Market alerts**: on/off (on by default), max alerts per day (0–5, default 3), stay quiet in maps and other combat zones (default on; the alert waits until town or hideout, up to 90 minutes), minimum historical hit rate (50–90%, default 55%), and **Preview an alert**.
+- Alert history and mutes are in `market\alerts-state.json`, settings in `market\alerts-settings.json`.
 
 **Filters and states**
 - By default only liquid items are shown, meaning at least 200 divine traded in 24 hours. Tick **Include thin items** to go down to 20 divine. There is also a category filter.

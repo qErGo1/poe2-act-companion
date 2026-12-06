@@ -213,7 +213,7 @@ class PoeOverlayApp {
         }
         try {
             // Market adviser: hourly public Currency Exchange history + hidden scoring job.
-            this.marketAdviser = require("./services/market-adviser").startMarketAdviser();
+            this.marketAdviser = require("./services/market-adviser").startMarketAdviser(this);
         }
         catch (error) {
             this.marketAdviser = null;

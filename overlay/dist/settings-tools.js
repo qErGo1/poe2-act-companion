@@ -117,3 +117,66 @@
   setInterval(() => { if (card && card.isConnected && document.visibilityState === "visible") refresh(); }, 2000);
   window.addEventListener("focus", refresh);
 })();
+(() => {
+  // Market alerts card: rare buy-setup toasts from the Market adviser.
+  const api = window.poe2Overlay || {};
+  if (typeof api.marketAlertsGet !== "function") return;
+  let card = null;
+  let busy = false;
+  function paint(r) {
+    if (!card || !r || !r.settings) return;
+    const s = r.settings;
+    card.querySelector(".ma-enabled").checked = s.enabled;
+    card.querySelector(".ma-quiet").checked = s.quietInMaps;
+    card.querySelector(".ma-max").value = String(s.maxPerDay);
+    const slider = card.querySelector(".ma-hit");
+    if (document.activeElement !== slider) slider.value = String(Math.round(s.minHit * 100));
+    card.querySelector(".ma-hit-val").textContent = slider.value + "%";
+    const last = (r.log || []).filter((x) => !x.preview).slice(-1)[0];
+    card.querySelector(".ma-status").textContent = last
+      ? "Last alert: " + last.name + " (" + new Date(last.at).toLocaleString() + ")."
+      : "No alerts yet. They are rare by design: only liquid, foundational items whose setup cleared the bar in past leagues.";
+  }
+  function save(patch) {
+    if (busy) return;
+    busy = true;
+    api.marketAlertsSet(patch).then((settings) => { busy = false; paint({ settings, log: [] }); refresh(); }, () => { busy = false; refresh(); });
+  }
+  function build() {
+    const node = document.createElement("section");
+    node.className = "settings-card market-alerts-card";
+    node.id = "settings-market-alerts";
+    let opts = "";
+    for (let i = 0; i <= 5; i++) opts += '<option value="' + i + '">' + i + "</option>";
+    node.innerHTML = '<div class="settings-card-header"><h2 class="settings-section-title">Market alerts</h2></div>'
+      + '<div class="checkbox-grid"><label class="toggle-card toggle-card-full"><input type="checkbox" class="ma-enabled"><span>Show a small pop-up when the Market adviser finds a buy setup on a liquid, foundational item</span></label>'
+      + '<label class="toggle-card toggle-card-full"><input type="checkbox" class="ma-quiet"><span>Stay quiet while I am in a map or another combat zone (show it when I am back in town or the hideout)</span></label></div>'
+      + '<p class="helper-text"><label>Max alerts per day <select class="ma-max">' + opts + "</select></label></p>"
+      + '<p class="helper-text"><label>Minimum historical hit rate <input type="range" class="ma-hit" min="50" max="90" step="1"> <b class="ma-hit-val"></b></label></p>'
+      + '<p class="helper-text">The pop-up never takes focus, lets clicks pass through except on its buttons and hides after 15 seconds. Each item alerts at most once per 24 hours. No sound. The hit rate is how often the same setup rose after costs in past leagues, not a promise.</p>'
+      + '<div class="button-row"><button type="button" class="button-primary ma-preview">Preview an alert</button></div>'
+      + '<p class="helper-text ma-status"></p>';
+    node.querySelector(".ma-enabled").addEventListener("change", (e) => save({ enabled: e.currentTarget.checked }));
+    node.querySelector(".ma-quiet").addEventListener("change", (e) => save({ quietInMaps: e.currentTarget.checked }));
+    node.querySelector(".ma-max").addEventListener("change", (e) => save({ maxPerDay: Number(e.currentTarget.value) }));
+    const slider = node.querySelector(".ma-hit");
+    slider.addEventListener("input", () => { node.querySelector(".ma-hit-val").textContent = slider.value + "%"; });
+    slider.addEventListener("change", () => save({ minHit: Number(slider.value) / 100 }));
+    node.querySelector(".ma-preview").addEventListener("click", () => api.marketAlertPreview && api.marketAlertPreview());
+    return node;
+  }
+  function refresh() { api.marketAlertsGet().then(paint, () => {}); }
+  function mount() {
+    if (card && card.isConnected) return;
+    const anchor = document.getElementById("settings-price-badges") || document.getElementById("settings-poe-account") || document.getElementById("settings-updates");
+    const content = document.querySelector(".settings-content");
+    if (!anchor && !content) return;
+    card = card || build();
+    if (anchor) anchor.insertAdjacentElement("afterend", card);
+    else content.appendChild(card);
+    refresh();
+  }
+  new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
+  mount();
+  window.addEventListener("focus", refresh);
+})();
