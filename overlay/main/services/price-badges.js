@@ -1,5 +1,7 @@
 "use strict";
-// Price badges: small poe.ninja prices over currency-type items in the inventory and stash.
+// Price badges: small prices over currency-type items and uniques in the inventory and stash.
+// Prices: poe.ninja first; items poe.ninja leaves out (thin essences etc.) fall back to the public
+// Currency Exchange history the market adviser keeps, then to poe2scout. Uniques come from poe2scout.
 // Read-only screen capture of the game's display only. No input, no memory reads, no game files.
 // Main side: settings, poe.ninja data, icon cache, and two windows:
 //  - a hidden vision window that captures the screen at 2 fps and finds/matches slots,
@@ -16,6 +18,16 @@ const ICON_BASE = "https://web.poecdn.com";
 // Non-gear exchange categories. Uncut gems and flux share one icon across levels, so they are left out.
 const TYPES = ["Currency", "Fragments", "Abyss", "Essences", "SoulCores", "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium", "LineageSupportGems"];
 const SKIP_NAME = /^(Uncut |Thaumaturgic Flux)/i;
+const SCOUT = "https://api.poe2scout.com/poe2";
+// Descriptive User-Agent with the project link; one book refresh is ~21 requests per 10 min, only while the game runs.
+const SCOUT_UA = "POE2ActCompanion/0.8.6 (+https://github.com/qErGo1/poe2-act-companion)";
+const SCOUT_CURRENCY = ["currency", "fragments", "runes", "essences", "ultimatum", "expedition", "ritual", "breach", "abyss", "lineagesupportgems", "delirium", "idol", "verisium", "vaal"];
+const SCOUT_UNIQUES = ["accessory", "armour", "flask", "jewel", "weapon", "sanctum"];
+// Below this many listings a poe2scout unique price is mostly noise (one-off asks), so no badge.
+const UNIQUE_MIN_LISTINGS = 20;
+// Fallback currency prices need some real trades behind them.
+const CX_MIN_UNITS = 10, CX_MIN_HOURS = 3;
+const SCOUT_MIN_LISTINGS = 10;
 const PRICE_TTL_MS = 10 * 60 * 1000;
 const TICK_MS = 2000;
 const BADGE_OPACITY = 0.99;
@@ -51,8 +63,8 @@ function saveSettings(settings) {
     }
     catch { /* settings stay in memory */ }
 }
-async function getJson(url) {
-    const response = await fetch(url, { headers: { Accept: "application/json" } });
+async function getJson(url, headers) {
+    const response = await fetch(url, { headers: { Accept: "application/json", ...(headers || {}) } });
     if (!response.ok)
         throw new Error("HTTP " + response.status);
     return response.json();
@@ -67,10 +79,53 @@ async function currentLeague() {
     catch { /* fall back */ }
     return "Forbidden Rites";
 }
+function scoutJson(path) {
+    return getJson(SCOUT + path, { "User-Agent": SCOUT_UA });
+}
+// Footprint and art path from a poecdn /gen/image/<base64 json>/ URL.
+function genInfo(url) {
+    try {
+        const m = /\/gen\/image\/([^/]+)\//.exec(url || "");
+        if (!m) return null;
+        const j = JSON.parse(Buffer.from(m[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+        const o = Array.isArray(j) ? j[2] || {} : {};
+        return { w: Number(o.w) || 1, h: Number(o.h) || 1, art: o.f ? "Art/" + o.f : "" };
+    }
+    catch { return null; }
+}
+let basePack = null;
+// Bundled base-item art (downsampled), so plain rares/magic items of a base never take a unique's price.
+function loadBasePack() {
+    if (basePack) return basePack;
+    try {
+        const raw = require("node:zlib").gunzipSync((0, node_fs_1.readFileSync)((0, node_path_1.join)(__dirname, "badge-bases.bin")));
+        const n = raw.readUInt32LE(0);
+        const head = JSON.parse(raw.subarray(4, 4 + n).toString("utf8"));
+        const body = raw.subarray(4 + n);
+        basePack = head.items.map(([art, w, h, P, off]) => {
+            const W = P * w, H = P * h, rgba = new Uint8Array(W * H * 4);
+            for (let i = 0; i < W * H; i++) { rgba[i * 4] = body[off + i * 3]; rgba[i * 4 + 1] = body[off + i * 3 + 1]; rgba[i * 4 + 2] = body[off + i * 3 + 2]; rgba[i * 4 + 3] = 255; }
+            return { id: "base:" + art, name: art.split("/").pop(), group: "base:" + art, kind: "base", cw: w, ch: h, art, width: W, height: H, rgba };
+        });
+    }
+    catch (error) { plog("base pack failed: " + (error && error.message)); basePack = []; }
+    return basePack;
+}
+// Median hourly Currency Exchange price over 7 days, written by the market adviser's scorer.
+function cxPrices() {
+    try {
+        const raw = JSON.parse((0, node_fs_1.readFileSync)(userFile((0, node_path_1.join)("market", "cx-prices.json")), "utf8"));
+        if (raw && raw.px && Date.now() - (raw.at || 0) < 3 * 24 * 3600 * 1000) return raw;
+    }
+    catch { /* adviser not run yet */ }
+    return null;
+}
 async function loadBook() {
     const league = await currentLeague();
     const items = new Map();
+    const names = new Set();
     let rates = null;
+    const stats = { ninja: 0, cx: 0, scout: 0, unpriced: 0, uniques: 0, uniquesPriced: 0 };
     for (const type of TYPES) {
         try {
             const url = new URL(NINJA + "/exchange/current/overview");
@@ -91,22 +146,84 @@ async function loadBook() {
                 if (typeof line.primaryValue !== "number" || !(line.primaryValue > 0))
                     continue;
                 const id = (item.category || type) + ":" + item.id;
-                items.set(id, { id, name: item.name, image: item.image, divine: line.primaryValue });
+                items.set(id, { id, name: item.name, image: ICON_BASE + item.image, divine: line.primaryValue, kind: "cur", cw: 1, ch: 1 });
+                names.add(item.name);
+                stats.ninja++;
             }
         }
         catch { /* one category failing should not drop the rest */ }
     }
-    return { league, rates, items: [...items.values()], at: Date.now() };
+    // poe2scout: icons (and fallback prices) for currency poe.ninja does not list, plus uniques.
+    let exPerDiv = rates && rates.exalted > 0 ? 1 / rates.exalted : null;
+    try {
+        const leagues = await scoutJson("/Leagues");
+        const row = (leagues || []).find((l) => l && l.Value === league);
+        if (row && row.DivinePrice > 0) exPerDiv = exPerDiv || row.DivinePrice;
+    }
+    catch { /* keep poe.ninja's rate */ }
+    const cx = cxPrices();
+    const L = encodeURIComponent(league);
+    for (const cat of SCOUT_CURRENCY) {
+        try {
+            const page = await scoutJson(`/Leagues/${L}/Currencies/ByCategory?Category=${cat}&Page=1&PerPage=250`);
+            for (const it of (page && page.Items) || []) {
+                const name = it.Text || "";
+                if (!name || names.has(name) || SKIP_NAME.test(name) || !it.IconUrl) continue;
+                let divine = null, how = "unpriced";
+                const ex = cx && it.BaseItemTypeId ? cx.px[it.BaseItemTypeId] : null;
+                if (ex && ex[1] >= CX_MIN_UNITS && (ex[2] || 0) >= CX_MIN_HOURS && ex[0] > 0) { divine = ex[0]; how = "cx"; }
+                else if (it.CurrentPrice > 0 && (it.CurrentQuantity || 0) >= SCOUT_MIN_LISTINGS && exPerDiv > 0) { divine = it.CurrentPrice / exPerDiv; how = "scout"; }
+                stats[how]++;
+                const id = "scout:" + (it.ApiId || name);
+                // Known but unpriced items stay in as references, so they are not mistaken for a look-alike.
+                items.set(id, { id, name, image: it.IconUrl.replace(".com//", ".com/"), divine, approx: true, kind: "cur", cw: 1, ch: 1, src: how });
+                names.add(name);
+            }
+        }
+        catch { /* category missing this league */ }
+    }
+    // Thin fallback prices must not beat a higher tier of the same essence (a stray trade does).
+    const TIER = { Lesser: 0, "": 1, Greater: 2, Perfect: 3 };
+    const fam = (name) => { const m = /^(?:(Lesser|Greater|Perfect) )?(Essence of .+)$/.exec(name); return m ? { tier: TIER[m[1] || ""], key: m[2] } : null; };
+    const byFam = new Map();
+    for (const item of items.values()) { const f = fam(item.name); if (f && item.divine > 0) { if (!byFam.has(f.key)) byFam.set(f.key, []); byFam.get(f.key).push({ tier: f.tier, item }); } }
+    for (const list of byFam.values()) for (const { tier, item } of list) {
+        if (!item.approx) continue;
+        if (list.some((o) => o.tier > tier && !o.item.approx && o.item.divine < item.divine)) { stats[item.src] = Math.max(0, (stats[item.src] || 1) - 1); stats.unpriced++; item.divine = null; item.src = "unpriced"; }
+    }
+    const baseArts = new Set(loadBasePack().map((b) => b.art));
+    for (const cat of SCOUT_UNIQUES) {
+        try {
+            const page = await scoutJson(`/Leagues/${L}/Uniques/ByCategory?Category=${cat}&Page=1&PerPage=250`);
+            for (const it of (page && page.Items) || []) {
+                const info = genInfo(it.IconUrl);
+                if (!info || !it.Name) continue;
+                // A unique drawn with plain base art cannot be told apart from rares of that base.
+                if (info.art && baseArts.has(info.art)) continue;
+                const priced = it.CurrentPrice > 0 && (it.CurrentQuantity || 0) >= UNIQUE_MIN_LISTINGS && exPerDiv > 0;
+                const id = "unique:" + (it.UniqueItemId || it.Name);
+                items.set(id, { id, name: it.Name, base: it.Type || "", image: it.IconUrl.replace(".com//", ".com/"), divine: priced ? it.CurrentPrice / exPerDiv : null, approx: true, kind: "unique", cw: info.w, ch: info.h });
+                stats.uniques++;
+                if (priced) stats.uniquesPriced++;
+            }
+        }
+        catch { /* category missing */ }
+    }
+    plog("book: " + JSON.stringify(stats) + " league " + league);
+    return { league, rates, items: [...items.values()], stats, at: Date.now() };
 }
-async function iconBitmap(image) {
+// Icons may be any w x h cells (uniques); the bitmap must match the footprint's aspect.
+async function iconBitmap(url, cw, ch) {
     const dir = userFile("price-badge-icons");
     (0, node_fs_1.mkdirSync)(dir, { recursive: true });
-    const file = (0, node_path_1.join)(dir, (0, node_crypto_1.createHash)("sha1").update(image).digest("hex") + ".png");
+        // Same cache key as before 0.8.6 for poe.ninja icons (relative path), so nothing is fetched again.
+    const key = url.startsWith(ICON_BASE + "/") && !/\/gen\//.test(url) ? url.slice(ICON_BASE.length) : url;
+    const file = (0, node_path_1.join)(dir, (0, node_crypto_1.createHash)("sha1").update(key).digest("hex") + ".png");
     let buffer = null;
     if ((0, node_fs_1.existsSync)(file))
         buffer = (0, node_fs_1.readFileSync)(file);
     else {
-        const response = await fetch(ICON_BASE + image);
+        const response = await fetch(url, { headers: /poe2scout/.test(url) ? { "User-Agent": SCOUT_UA } : {} });
         if (!response.ok)
             throw new Error("HTTP " + response.status);
         buffer = Buffer.from(await response.arrayBuffer());
@@ -114,7 +231,7 @@ async function iconBitmap(image) {
     }
     const native = electron_1.nativeImage.createFromBuffer(buffer);
     const size = native.getSize();
-    if (!size.width || size.width !== size.height)
+    if (!size.width || !size.height || Math.abs(size.width / size.height - (cw || 1) / (ch || 1)) > 0.12)
         return null;
     const bgra = native.toBitmap();
     const rgba = new Uint8Array(bgra.length);
@@ -161,7 +278,8 @@ class PriceBadges {
             running: Boolean(this.vision),
             status: this.status,
             league: this.book ? this.book.league : null,
-            priced: this.book ? this.book.items.length : 0,
+            priced: this.book ? this.book.items.filter((item) => item.divine > 0).length : 0,
+            sources: this.book ? this.book.stats || null : null,
             layer: Boolean(this.overlay && !this.overlay.isDestroyed() && this.lastShown && this.overlay.isVisible())
         };
     }
@@ -194,26 +312,30 @@ class PriceBadges {
             const debug = (0, node_fs_1.existsSync)(userFile("price-badges-debug.flag"));
             return { sourceId, width, height, debug };
         });
-        electron_1.ipcMain.handle("badges:refs", async (event) => {
+        // Phase "cur": currency icons (fast, needed first). Phase "more": uniques and base art.
+        electron_1.ipcMain.handle("badges:refs", async (event, phase) => {
             if (!this.fromVision(event))
                 return null;
             const book = await this.ensureBook();
             if (!book)
                 return null;
+            const more = phase === "more";
             const out = [];
-            const queue = book.items.slice();
+            const queue = book.items.filter((item) => (item.kind === "unique") === more);
             const worker = async () => {
                 while (queue.length) {
                     const item = queue.shift();
                     try {
-                        const bitmap = await iconBitmap(item.image);
+                        const bitmap = await iconBitmap(item.image, item.cw, item.ch);
                         if (bitmap)
-                            out.push({ id: item.id, name: item.name, group: item.image, divine: item.divine, ...bitmap });
+                            out.push({ id: item.id, name: item.name, group: item.image, kind: item.kind, cw: item.cw, ch: item.ch, divine: item.divine, approx: Boolean(item.approx), ...bitmap });
                     }
                     catch { /* skip this icon */ }
                 }
             };
             await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+            if (more)
+                for (const b of loadBasePack()) out.push({ id: b.id, name: b.name, group: b.group, kind: "base", cw: b.cw, ch: b.ch, divine: null, approx: false, width: b.width, height: b.height, rgba: b.rgba });
             return { league: book.league, rates: book.rates, refs: out };
         });
         electron_1.ipcMain.on("badges:result", (event, payload) => {
@@ -294,7 +416,7 @@ class PriceBadges {
         if (this.book && Date.now() - this.book.at >= PRICE_TTL_MS && !this.bookPromise) {
             void this.ensureBook().then((book) => {
                 if (book && this.vision && !this.vision.isDestroyed())
-                    this.vision.webContents.send("badges:prices", { rates: book.rates, prices: book.items.map((item) => [item.id, item.divine]) });
+                    this.vision.webContents.send("badges:prices", { rates: book.rates, prices: book.items.map((item) => [item.id, item.divine, Boolean(item.approx)]) });
             });
         }
     }

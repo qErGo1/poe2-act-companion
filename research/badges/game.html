@@ -1,0 +1,9 @@
+<body style="margin:0;background:#000;overflow:hidden">
+<img id="o" src="open1440.png" style="position:absolute;left:0;top:0;display:block">
+<img id="c" src="closed1440.png" style="position:absolute;left:0;top:0;display:block">
+<div id="anim" style="position:absolute;left:1180px;top:500px;width:160px;height:160px;background:linear-gradient(90deg,#a63,#3a6);animation:spin 1s linear infinite"></div>
+<style>@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}</style>
+<script>
+// show('open'|'closed') swaps the scene and resolves after two animation frames (painted).
+window.show = (k) => new Promise((res) => { document.getElementById('c').style.visibility = k === 'open' ? 'hidden' : 'visible'; requestAnimationFrame(() => requestAnimationFrame(() => res(performance.timeOrigin + performance.now()))); });
+</script></body>

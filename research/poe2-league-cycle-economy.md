@@ -124,3 +124,20 @@ Reading: γ > 0 means prices fall through weeks 1–2 in divine terms (Greater E
 
 - Blunt summary: **the league-cycle formula on its own predicts nothing tradable** (worse than the market at every horizon). The gain in 0.8.5 comes from training across leagues on the short-horizon recovery pattern; the phase features add a little at 24–48 h and almost nothing at 8 h.
 - **Alerts** use the 8 h horizon and fire only for liquid, foundational items (≥1000 div/24h, traded in ≥22 of the last 24 hours) when the model clears a per-phase bar. Out-of-sample hit rates of those setups: week 1 77% (26 cases, 3 leagues), weeks 3–4 57% (21), late league 58% (85); week 2 and launch: nothing cleared the bar, so no alerts. That is "more often than not", not "almost sure".
+
+## 0.8.6: footer numbers re-checked
+
+`research/cycle/eval.js` now also scores the app's other rankings in the same walk-forward test (4 test leagues,
+liquid = 200+ div/24h, top 10, costs 3/5/10%). Full output: `research/cycle/eval_output_086.txt`.
+
+| Ranking | 8h | 24h | 48h |
+|---|---|---|---|
+| 0.8.5 model (Dip recovery tab) | +3.02% / 52% up | −0.25% / 46% | −0.66% / 48% |
+| Fallback rebound score | −3.69% / 37% | −4.73% / 38% | −6.51% / 40% |
+| 0.8.4 blend (fallback when the model is unavailable) | −2.57% / 39% | −3.72% / 40% | −4.90% / 42% |
+| Momentum: top 24h risers, liquid | −8.00% / 37% | −11.60% / 36% | −13.24% / 36% |
+| Momentum: top 24h risers, incl. thin (20+ div/24h) | −10.72% / 40% | −15.29% / 38% | −16.28% / 38% |
+| Market (every liquid item) | −3.35% / 35% | −3.34% / 40% | −3.21% / 43% |
+
+The old fallback footer ("+6.5% over 24h, 55% up") came from a single-league Nov–Dec backtest and does not
+hold across leagues. The old thin Momentum line ("lost ~5–12%") understated the loss (15.3%).

@@ -445,12 +445,14 @@ function startPileScan() {
 }
 
 // ---- Market adviser (replaces Price drift; same tool id "drift", icon and slot) ----
+// 0.8.6: every footer number below comes from the same walk-forward test across 4 past PoE2 leagues
+// (adviser/cycle/eval.js; liquid = 200+ div traded per 24h; costs 3/5/10% by liquidity; top 10 picks).
 const ADV_MOMENTUM_NOTE = {
-  liquid: "Backtest (Nov\u2013Dec 2026): buying the top 24h risers lost ~12% over the next 24h after costs. For awareness, not advice.",
-  thin: "Backtest (Nov\u2013Dec 2026): buying the top 24h risers lost ~5\u201312% over the next 24h after costs. For awareness, not advice."
+  liquid: "Walk-forward test on 4 past leagues: buying the 10 fastest liquid 24h risers lost 11.6% on average over the next 24h after costs (36% of picks up; \u22128.0% over 8h). Buying everything liquid lost 3.3%. For awareness, not advice.",
+  thin: "Walk-forward test on 4 past leagues: buying the 10 fastest 24h risers including thin items lost 15.3% on average over the next 24h after costs (38% of picks up). Thin items are the worst case. For awareness, not advice."
 };
-const ADV_REBOUND_NOTE_85 = "Ranked by the 8h cross-league model. Walk-forward test on 4 past leagues (liquid items, after 3\u201310% costs): top-10 picks +3.0% avg over 8h, 52% up; about flat over 24h. Low confidence by design. Not advice.";
-const ADV_REBOUND_NOTE = "Low confidence by design. Backtest (Nov\u2013Dec 2026, liquid items): +6.5% avg over 24h after assumed 3\u20135% costs, 55% of picks up. Not advice.";
+const ADV_REBOUND_NOTE_85 = "Ranked by the 8h cross-league model. Walk-forward test on 4 past leagues (liquid items, top 10, after 3\u201310% costs): +3.0% avg over 8h (median +0.8%, 52% up, +0.5% to +4.0% by league); \u22120.3% over 24h and \u22120.7% over 48h. Buying everything liquid lost about 3.3%. Low confidence by design. Not advice.";
+const ADV_REBOUND_NOTE = "Fallback ranking (rebound score) while the cross-league model is not in use. In the same 4-league test it lost 3.7\u20134.7% avg over 24h after costs with 38\u201340% of picks up, slightly worse than buying everything liquid (\u22123.3%). Treat it as a watch list. Not advice.";
 let advData = null;
 let advStatus = null;
 let advRenderedKey = "";

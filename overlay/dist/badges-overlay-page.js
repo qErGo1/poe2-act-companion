@@ -16,9 +16,10 @@
       const cell = cells[index];
       if (!cell) { node.style.display = "none"; return; }
       const w = cell.w * scale, h = cell.h * scale;
-      const font = Math.max(9, Math.round(h * 0.2));
+      // One slot's height sets the size, also for multi-cell uniques.
+      const font = Math.max(9, Math.round((cell.u ? cell.u * scale : h) * 0.2));
       node.textContent = cell.text;
-      node.className = "badge" + (/div$/.test(cell.text) ? " div" : /ex$/.test(cell.text) && /^</.test(cell.text) ? " cheap" : "");
+      node.className = "badge" + (cell.kind === "unique" ? " unique" : "") + (/div$/.test(cell.text) ? " div" : /ex$/.test(cell.text) && /^~?</.test(cell.text) ? " cheap" : "");
       node.style.display = "block";
       node.style.fontSize = font + "px";
       // bottom-left corner: the stack size sits top-left and tier numerals bottom-right

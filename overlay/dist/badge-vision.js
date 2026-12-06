@@ -161,7 +161,9 @@
     for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
       const x = g.x + c * S, y = g.y + r * S;
       const ink = inkFraction(img, x + S * 0.2, y + S * 0.2, x + S * 0.8, y + S * 0.8);
-      if (ink < 0.1) continue;
+      // Faint cells (ink 0.02-0.1) are kept as "weak": never matched alone, but thin item art
+      // (staves, wands) can still join its footprint through them.
+      if (ink < (g.minInk != null ? g.minInk : 0.1)) continue;
       // Round currency art can cover the middle of a line, so the line only has to show
       // clearly in one of three stretches (near either corner or in the middle).
       const spans = [[0.04, 0.22], [0.78, 0.96], [0.25, 0.75]];
@@ -174,28 +176,29 @@
       ];
       const big = sep.some((v) => v < 0.5);
       if (g.debug) g.debug[r + "," + c] = sep.map((v) => v.toFixed(2)).join(" ") + " ink " + ink.toFixed(2);
-      out.push({ col: c, row: r, x: Math.round(x), y: Math.round(y), w: Math.round(S), h: Math.round(S), ink, big });
+      out.push({ col: c, row: r, x: Math.round(x), y: Math.round(y), w: Math.round(S), h: Math.round(S), ink, big, sep, weak: ink < 0.1 });
     }
     return out;
   }
-  // Box-filter a source rect into an N x N RGB float vector; alpha is composited over bg.
-  function resample(img, sx, sy, sw, sh, N, bg) {
-    const W = img.width, H = img.height, d = img.data, out = new Float32Array(N * N * 3);
-    const sub = Math.max(2, Math.ceil(sw / N));
+  // Box-filter a source rect into an NW x NH RGB float vector; alpha is composited over bg.
+  function resampleWH(img, sx, sy, sw, sh, NW, NH, bg, maxSub) {
+    const W = img.width, H = img.height, d = img.data, out = new Float32Array(NW * NH * 3);
+    const sub = Math.min(maxSub || 64, Math.max(2, Math.ceil(Math.max(sw / NW, sh / NH))));
     const br = bg ? bg[0] : 0, bgc = bg ? bg[1] : 0, bb = bg ? bg[2] : 0;
-    for (let oy = 0; oy < N; oy++) for (let ox = 0; ox < N; ox++) {
+    for (let oy = 0; oy < NH; oy++) for (let ox = 0; ox < NW; ox++) {
       let r = 0, g = 0, b = 0, n = 0;
       for (let j = 0; j < sub; j++) for (let i = 0; i < sub; i++) {
-        const x = Math.floor(sx + (ox + (i + 0.5) / sub) * sw / N), y = Math.floor(sy + (oy + (j + 0.5) / sub) * sh / N);
+        const x = Math.floor(sx + (ox + (i + 0.5) / sub) * sw / NW), y = Math.floor(sy + (oy + (j + 0.5) / sub) * sh / NH);
         n++;
         if (x < 0 || y < 0 || x >= W || y >= H) { r += br; g += bgc; b += bb; continue; }
         const p = (y * W + x) * 4, a = d[p + 3] / 255;
         r += d[p] * a + br * (1 - a); g += d[p + 1] * a + bgc * (1 - a); b += d[p + 2] * a + bb * (1 - a);
       }
-      const o = (oy * N + ox) * 3; out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n;
+      const o = (oy * NW + ox) * 3; out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n;
     }
     return out;
   }
+  function resample(img, sx, sy, sw, sh, N, bg) { return resampleWH(img, sx, sy, sw, sh, N, N, bg); }
   const NAVY = [3, 3, 28];
   // Pixels hidden by the stack count (top left) and tier numerals (bottom right) get no weight.
   function makeMask(N) {
@@ -241,25 +244,167 @@
     }
     return wsum ? s / (wsum * 3) : Infinity;
   }
+  // Hue difference on art pixels. Look-alike essences (Insulation vs Flames, Ice vs Sorcery)
+  // differ mostly in hue, which the plain RGB distance under-weights.
+  function chromaDist(a, b, mask) {
+    let s = 0, w = 0;
+    for (let i = 0, k = 0; i < mask.length; i++, k += 3) {
+      if (!mask[i]) continue;
+      const fa = Math.abs(a[k] - NAVY[0]) + Math.abs(a[k + 1] - NAVY[1]) + Math.abs(a[k + 2] - NAVY[2]) > 45;
+      const fb = Math.abs(b[k] - NAVY[0]) + Math.abs(b[k + 1] - NAVY[1]) + Math.abs(b[k + 2] - NAVY[2]) > 45;
+      if (!fa && !fb) continue;
+      const la = (a[k] + a[k + 1] + a[k + 2]) / 3, lb = (b[k] + b[k + 1] + b[k + 2]) / 3;
+      s += Math.abs((a[k] - la) - (b[k] - lb)) + Math.abs((a[k + 2] - la) - (b[k + 2] - lb));
+      w++;
+    }
+    return w ? s / w : 0;
+  }
+  const HUE_WEIGHT = 0.3;
+  // Decide whether a match is trusted. Scores and margins are in d + HUE_WEIGHT * hue units.
+  //  - base art (a plain rare/magic/normal item of that base) never gets a price;
+  //  - uniques need a clear win, because many items share a silhouette;
+  //  - currency in special tabs (no grid) is held to a stricter margin than grid slots.
+  function accept(m, strict) {
+    if (!m || !m.ref) return false;
+    if (m.ref.kind === "base") return false;
+    if (m.ref.kind === "unique") return m.d <= 18 && m.margin >= 6;
+    if (strict) return m.d <= 21 && m.margin >= 3.9;
+    return (m.d <= 21 && m.margin >= 3.25) || (m.d <= 24 && m.margin >= 6.5);
+  }
   // refs: [{ id, group, f: refFeatures(...) }]. Items sharing one icon share a group
   // (tiers told apart by numerals). Returns the best ref with its distance and the
   // margin to the best ref from another group.
   function matchCell(img, box, refs, opts) {
     const keep = (opts && opts.keep) || 10;
     const c12 = resample(img, box.x, box.y, box.w, box.h, COARSE, NAVY);
-    const coarse = refs.map((r) => ({ r, d: dist(c12, r.f[COARSE], MASKS[COARSE]) })).sort((a, b) => a.d - b.d).slice(0, keep);
+    const coarse = topK(c12, refs, COARSE, MASKS[COARSE], keep);
     const step = Math.max(1, Math.round(box.w / 50));
     const shifted = [];
-    for (let dy = -step; dy <= step; dy += step) for (let dx = -step; dx <= step; dx += step) shifted.push(resample(img, box.x + dx, box.y + dy, box.w, box.h, FINE, NAVY));
+    for (const [dx, dy] of SHIFTS) shifted.push(resample(img, box.x + dx * step, box.y + dy * step, box.w, box.h, FINE, NAVY));
+    return rank(coarse, shifted, (r) => r.f[FINE], MASKS[FINE]);
+  }
+  const SHIFTS = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+  // Coarse pass over every ref: the masked pixel list is built once per mask, no per-ref objects.
+  const maskIdx = new Map();
+  function topK(v, refs, key, mask, keep) {
+    let idx = maskIdx.get(mask);
+    if (!idx) { const a = []; for (let i = 0; i < mask.length; i++) if (mask[i]) a.push(i * 3); idx = Int32Array.from(a); maskIdx.set(mask, idx); }
+    const n = idx.length, fg = new Uint8Array(n);
+    for (let j = 0; j < n; j++) { const k = idx[j]; fg[j] = Math.abs(v[k] - 3) + Math.abs(v[k + 1] - 3) + Math.abs(v[k + 2] - 28) > 45 ? 1 : 0; }
+    const best = [];
+    let worst = Infinity;
+    for (const r of refs) {
+      const b = r.f[key];
+      let s = 0, w = 0;
+      for (let j = 0; j < n; j++) {
+        const k = idx[j];
+        const wt = fg[j] || Math.abs(b[k] - 3) + Math.abs(b[k + 1] - 3) + Math.abs(b[k + 2] - 28) > 45 ? 1 : 0.15;
+        s += wt * (Math.abs(v[k] - b[k]) + Math.abs(v[k + 1] - b[k + 1]) + Math.abs(v[k + 2] - b[k + 2]));
+        w += wt;
+      }
+      const d = w ? s / (w * 3) : Infinity;
+      if (best.length < keep || d < worst) {
+        best.push({ r, d });
+        if (best.length > keep) { best.sort((a, c) => a.d - c.d); best.length = keep; }
+        worst = best.length >= keep ? Math.max(...best.map((x) => x.d)) : Infinity;
+      }
+    }
+    return best.sort((a, c) => a.d - c.d);
+  }
+  // Fine distance at the best shift, re-ranked with hue; margin is against the best other group.
+  function rank(coarse, shifted, feat, mask) {
     const fine = coarse.map((c) => {
-      let d = Infinity;
-      for (const f of shifted) { const v = dist(f, c.r.f[FINE], MASKS[FINE]); if (v < d) d = v; }
-      return { r: c.r, d };
-    }).sort((a, b) => a.d - b.d);
+      let d = Infinity, bi = 0;
+      for (let i = 0; i < shifted.length; i++) { const v = dist(shifted[i], feat(c.r), mask); if (v < d) { d = v; bi = i; } }
+      const hue = chromaDist(shifted[bi], feat(c.r), mask);
+      return { r: c.r, d, s: d + HUE_WEIGHT * hue };
+    }).sort((a, b) => a.s - b.s);
     const best = fine[0];
     if (!best) return null;
     const other = fine.find((c) => (c.r.group || c.r.id) !== (best.r.group || best.r.id));
-    return { ref: best.r, d: best.d, margin: other ? other.d - best.d : Infinity, runnerUp: other ? other.r : null };
+    return { ref: best.r, d: best.d, margin: other ? other.s - best.s : Infinity, runnerUp: other ? other.r : null };
+  }
+  // ---- Multi-cell items (uniques) ----
+  const ITEM_COARSE = 6, ITEM_FINE = 14;
+  const itemMasks = new Map();
+  function itemMask(NW, NH) {
+    const key = NW + "x" + NH;
+    let m = itemMasks.get(key);
+    if (!m) {
+      m = new Float32Array(NW * NH);
+      for (let y = 0; y < NH; y++) for (let x = 0; x < NW; x++) m[y * NW + x] = x === 0 || y === 0 || x === NW - 1 || y === NH - 1 ? 0 : 1;
+      itemMasks.set(key, m);
+    }
+    return m;
+  }
+  // Item art (any w x h cells) drawn over its whole footprint.
+  function itemRefFeatures(icon, cw, ch, opts) {
+    const fill = (opts && opts.fill) || 0.98;
+    const out = { cw, ch };
+    for (const n of [ITEM_COARSE, ITEM_FINE]) {
+      const padX = (1 / fill - 1) / 2 * icon.width, padY = (1 / fill - 1) / 2 * icon.height;
+      out[n] = resampleWH(icon, -padX, -padY, icon.width / fill, icon.height / fill, n * cw, n * ch, NAVY);
+    }
+    return out;
+  }
+  function matchItem(img, box, refs, cw, ch, opts) {
+    const keep = (opts && opts.keep) || 8;
+    const cNW = ITEM_COARSE * cw, cNH = ITEM_COARSE * ch, fNW = ITEM_FINE * cw, fNH = ITEM_FINE * ch;
+    const cv = resampleWH(img, box.x, box.y, box.w, box.h, cNW, cNH, NAVY);
+    const cm = itemMask(cNW, cNH), fm = itemMask(fNW, fNH);
+    const coarse = topK(cv, refs, ITEM_COARSE, cm, keep);
+    const step = Math.max(1, Math.round(box.w / cw / 50));
+    const shifted = [];
+    for (const [dx, dy] of SHIFTS) shifted.push(resampleWH(img, box.x + dx * step, box.y + dy * step, box.w, box.h, fNW, fNH, NAVY));
+    return rank(coarse, shifted, (r) => r.f[ITEM_FINE], fm);
+  }
+  // Group gear cells (missing separators) into rectangular footprints of 2+ cells.
+  function gridItems(img, g, cells) {
+    const idx = (r, c) => r * g.cols + c;
+    const parent = new Int32Array(g.rows * g.cols).map((_, i) => i);
+    const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+    const join = (a, b) => { const x = find(a), y = find(b); if (x !== y) parent[Math.max(x, y)] = Math.min(x, y); };
+    const inked = new Set();
+    // A real grid line shows as a ridge along most of a stretch; item art crossing the spot of a
+    // hidden line gives scattered ridges (about 0.2-0.6), so footprints join below JOIN_SEP.
+    const JOIN_SEP = 0.72;
+    const joined = new Set();
+    for (const c of cells) {
+      if (!c.weak) inked.add(idx(c.row, c.col));
+      if (!c.sep) continue;
+      const me = idx(c.row, c.col);
+      if (c.sep[0] < JOIN_SEP) { join(me, idx(c.row, c.col - 1)); joined.add(me); }
+      if (c.sep[1] < JOIN_SEP) { join(me, idx(c.row, c.col + 1)); joined.add(me); }
+      if (c.sep[2] < JOIN_SEP) { join(me, idx(c.row - 1, c.col)); joined.add(me); }
+      if (c.sep[3] < JOIN_SEP) { join(me, idx(c.row + 1, c.col)); joined.add(me); }
+    }
+    const comps = new Map();
+    for (const i of joined) comps.set(find(i), true);
+    const out = [];
+    for (const root of comps.keys()) {
+      let r0 = Infinity, r1 = -1, c0 = Infinity, c1 = -1, n = 0, ink = 0;
+      for (let i = 0; i < parent.length; i++) {
+        if (find(i) !== root) continue;
+        const r = Math.floor(i / g.cols), c = i % g.cols;
+        n++; if (inked.has(i)) ink++;
+        if (r < r0) r0 = r; if (r > r1) r1 = r; if (c < c0) c0 = c; if (c > c1) c1 = c;
+      }
+      const cw = c1 - c0 + 1, ch = r1 - r0 + 1;
+      if (n !== cw * ch || n < 2 || cw > 4 || ch > 4 || ink < n / 2) continue;
+      out.push({ col: c0, row: r0, cw, ch, x: Math.round(g.x + c0 * g.cell), y: Math.round(g.y + r0 * g.cell), w: Math.round(cw * g.cell), h: Math.round(ch * g.cell) });
+    }
+    return out;
+  }
+  // Split refs once per ref list: 1x1 refs (currency, 1x1 uniques and bases) and footprints by size.
+  function prepareRefs(refs, st) {
+    if (st.refsFor === refs) return;
+    st.refsFor = refs;
+    st.one = refs.filter((r) => !(r.cw > 1 || r.ch > 1));
+    st.bySize = new Map();
+    for (const r of refs) if (r.cw > 1 || r.ch > 1) { const k = r.cw + "x" + r.ch; if (!st.bySize.has(k)) st.bySize.set(k, []); st.bySize.get(k).push(r); }
+    st.byGroup = groupRefs(st.one);
+    st.content = new Map();
+    st.cache = new Map();
   }
 
   // Tier numerals (II, III) drawn in the bottom-right corner tell Greater/Perfect
@@ -339,19 +484,65 @@
     for (const r of refs) { const k = r.group || r.id; if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(r); }
     return byGroup;
   }
-  // Cheap per-cell signature to skip matching when a slot did not change.
+  // Content signature of a slot (8x8 RGB, 32 levels). Keys both the per-position cache and a
+  // content cache that survives panel closes, so a reopened stash needs no matching at all.
   function cellSignature(img, box) {
-    const v = resample(img, box.x, box.y, box.w, box.h, 6, NAVY);
+    // 4x4 samples per block is plenty for a cache key and 5x cheaper than a full box filter.
+    const v = resampleWH(img, box.x, box.y, box.w, box.h, 8, 8, NAVY, 4);
     let out = "";
-    for (let i = 0; i < v.length; i += 3) out += String.fromCharCode(48 + ((v[i] + v[i + 1] + v[i + 2]) / 3 >> 3));
+    for (let i = 0; i < v.length; i++) out += String.fromCharCode(48 + (v[i] >> 3));
     return out;
+  }
+  const CONTENT_MAX = 4000;
+  function remember(st, key, hit) {
+    if (st.content.size >= CONTENT_MAX) st.content.delete(st.content.keys().next().value);
+    st.content.set(key, hit);
+  }
+  // Fast "is the inventory open" test on a two-row band of the inventory grid (about 1/8 of it).
+  // Returns the probe rect for the caller to copy, or evaluates a read() of it.
+  function probeRect(W, H) {
+    const geo = panelGeometry(W, H), g = geo.inventory;
+    const pad = Math.ceil(geo.cell * 0.3);
+    const even = (v) => Math.max(0, Math.floor(v / 2) * 2);
+    const rx = even(g.x - pad), ry = even(g.y - pad);
+    const rw = Math.min(W - rx, Math.ceil((g.cols * g.cell + 2 * pad + 2) / 2) * 2);
+    const rh = Math.min(H - ry, Math.ceil((2 * g.cell + 2 * pad + 2) / 2) * 2);
+    return { x: rx, y: ry, w: rw - (rw % 2), h: rh - (rh % 2), gx: g.x, gy: g.y, cell: g.cell, cols: g.cols };
+  }
+  function probeInventory(read, W, H, state) {
+    const r = probeRect(W, H);
+    const img = read(r.x, r.y, r.w, r.h);
+    const last = state && state.inv;
+    let score = 0;
+    if (last) score = gridScore(img, { x: last.x - r.x, y: last.y - r.y, cell: r.cell, cols: r.cols, rows: 2 });
+    if (score < PANEL_MIN_SCORE) score = Math.max(score, refineGrid(img, { x: r.gx - r.x, y: r.gy - r.y, cell: r.cell, cols: r.cols, rows: 2 }, 3).score);
+    return score >= PANEL_MIN_SCORE * 0.8;
+  }
+  // The "INVENTORY" title banner: static UI, so a luma template taken while the panel is
+  // confirmed open tells open from closed even when gear hides the top grid lines.
+  function headerRect(W, H) {
+    const s = H / 1080, gx = W - 649 * s;
+    const even = (v) => Math.max(0, Math.floor(v / 2) * 2);
+    const x = even(gx + 220 * s), y = even(55 * s);
+    return { x, y, w: Math.min(W - x, even(200 * s)), h: Math.min(H - y, even(26 * s)) };
+  }
+  function patchSig(img) {
+    const v = resampleWH(img, 0, 0, img.width, img.height, 40, 6, NAVY), out = new Float32Array(240);
+    for (let i = 0; i < 240; i++) out[i] = (v[i * 3] * 3 + v[i * 3 + 1] * 6 + v[i * 3 + 2]) / 10;
+    return out;
+  }
+  function patchDiff(a, b) {
+    let s = 0;
+    for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+    return s / a.length;
   }
   // read(x, y, w, h) -> RGBA region of the current frame. state keeps caches between frames.
   // Returns { panels: [...], cells: [{ x, y, w, h, ref, tier, d, margin }] } in frame pixels.
-  function analyzeFrame(read, W, H, refs, state) {
+  function analyzeFrame(read, W, H, refs, state, opts) {
     const st = state || {};
-    st.cache = st.cache || new Map();
-    st.byGroup = st.byGroup || groupRefs(refs);
+    prepareRefs(refs, st);
+    const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+    const deadline = opts && opts.budgetMs ? now() + opts.budgetMs : Infinity;
     const geo = panelGeometry(W, H);
     const pad = Math.ceil(geo.cell * 0.15);
     const fit = (key, g) => {
@@ -403,29 +594,57 @@
     }
     const cells = [];
     const seen = new Set();
+    let pending = 0;
+    const lookup = (key, sig, run) => {
+      seen.add(key);
+      let hit = st.cache.get(key);
+      if (hit && hit.sig === sig) return hit;
+      hit = st.content.get(sig);
+      if (!hit) {
+        if (now() > deadline) { pending++; return null; }
+        hit = run();
+        hit.sig = sig;
+        remember(st, sig, hit);
+      }
+      st.cache.set(key, hit);
+      return hit;
+    };
     for (const f of found) {
-      const boxes = f.slots || gridCells(f.img, f.g).filter((c) => !c.big);
+      let boxes = f.slots;
+      let items = [];
+      if (!boxes) {
+        const all = gridCells(f.img, st.bySize.size ? { ...f.g, minInk: 0.02 } : f.g);
+        boxes = all.filter((c) => !c.big && !c.weak);
+        if (st.bySize.size) items = gridItems(f.img, f.g, all);
+      }
       for (const b of boxes) {
         const key = (b.x + f.rx) + "," + (b.y + f.ry) + "," + b.w;
-        const sig = cellSignature(f.img, b);
-        seen.add(key);
-        let hit = st.cache.get(key);
-        if (!hit || hit.sig !== sig) {
-          const m = matchCell(f.img, b, refs);
+        const sig = b.w + ":" + cellSignature(f.img, b);
+        const hit = lookup(key, sig, () => {
+          const m = matchCell(f.img, b, st.one);
           const tier = readTier(f.img, b);
-          const dMax = f.strict ? 21 : 24, mMin = f.strict ? 5 : 3;
-          let ref = m && m.d <= dMax && m.margin >= mMin ? resolveTier(m.ref, tier, st.byGroup) : null;
-          hit = { sig, ref, tier, d: m ? m.d : Infinity, margin: m ? m.margin : 0 };
-          st.cache.set(key, hit);
-        }
-        if (hit.ref) cells.push({ x: b.x + f.rx, y: b.y + f.ry, w: b.w, h: b.h, ref: hit.ref, tier: hit.tier, d: hit.d, margin: hit.margin, region: f.region || "inventory" });
+          const ref = accept(m, f.strict) ? resolveTier(m.ref, tier, st.byGroup) : null;
+          return { ref, tier, d: m ? m.d : Infinity, margin: m ? m.margin : 0 };
+        });
+        if (hit && hit.ref) cells.push({ x: b.x + f.rx, y: b.y + f.ry, w: b.w, h: b.h, ref: hit.ref, tier: hit.tier, d: hit.d, margin: hit.margin, region: f.region || "inventory" });
+      }
+      for (const it of items) {
+        const list = st.bySize.get(it.cw + "x" + it.ch);
+        if (!list || !list.length) continue;
+        const key = "i" + (it.x + f.rx) + "," + (it.y + f.ry) + "," + it.w + "," + it.h;
+        const sig = it.cw + "x" + it.ch + ":" + it.w + ":" + cellSignature(f.img, it);
+        const hit = lookup(key, sig, () => {
+          const m = matchItem(f.img, it, list, it.cw, it.ch);
+          return { ref: accept(m, true) ? m.ref : null, tier: 0, d: m ? m.d : Infinity, margin: m ? m.margin : 0 };
+        });
+        if (hit && hit.ref) cells.push({ x: it.x + f.rx, y: it.y + f.ry, w: it.w, h: it.h, ref: hit.ref, tier: 0, d: hit.d, margin: hit.margin, region: f.region || "inventory", item: true });
       }
     }
     for (const k of [...st.cache.keys()]) if (!seen.has(k)) st.cache.delete(k);
-    return { panels, cells };
+    return { panels, cells, pending };
   }
 
-  const api = { captureRects, panelGeometry, analyzeFrame, groupRefs, resolveTier, cellSignature, readTier, _mask28: MASKS[FINE], resample, refFeatures, cellFeatures, matchCell, dist, isNavy, findSlots, gridScore, refineGrid, gridCells, navyFraction };
+  const api = { headerRect, patchSig, patchDiff, accept, chromaDist, itemRefFeatures, matchItem, gridItems, prepareRefs, probeRect, probeInventory, resampleWH, captureRects, panelGeometry, analyzeFrame, groupRefs, resolveTier, cellSignature, readTier, _mask28: MASKS[FINE], resample, refFeatures, cellFeatures, matchCell, dist, isNavy, findSlots, gridScore, refineGrid, gridCells, navyFraction };
   root.poeBadgeVision = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
