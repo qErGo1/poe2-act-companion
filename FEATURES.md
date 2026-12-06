@@ -1,8 +1,8 @@
-# POE2 Act Companion Overlay 0.8.4
+# POE2 Act Companion Overlay 0.8.6
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v0.8.4](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.4)
+Release: [v0.8.6](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.6)
 
 ## Overlay
 
@@ -91,8 +91,8 @@ Replaces Price drift. It opens from the same chart icon and the same tray item. 
 - The top line shows the league day and phase, for example "Day 93 of Forbidden Rites · late league: inflation phase". Phases come from five leagues of hourly history (prices in divines): launch (first 3 days, scarcity spike falling fast), week 1 (post-launch deflation), week 2 (still deflating, mid-tier omens soften), weeks 3–4 (settling), late league (inflation phase).
 - Main tab, **Dip recovery**: items ranked by a model trained across all five past leagues. It uses the 0.8.4 recovery signals (6/24/72-hour moves, distance from the 7-day level, volume, listings, spread) plus league age, the item group's league-cycle curve and the item's move against that curve. Before day 4 of a league, or if the league start is unknown, it falls back to the 0.8.4 model.
 - Each row shows the price, a 7-day sparkline, the expected 24-hour range, confidence, risk, the hold window, why it was picked, any warnings (still falling, listings piling up, buyers thin, already pumped, wide spread), and a curve note: the 8-hour model expectation after costs, what the group's curve usually does in the next 24 hours at this league age, and how far the item has moved against the curve over 72 hours.
-- Confidence is deliberately low. In a walk-forward test on four past leagues (train on earlier leagues, test on the next; liquid items; after 3–10% costs), the top 10 picks averaged +3.0% over 8 hours with 52% going up, and were about flat over 24 hours. The league-cycle curve alone did not beat the market. That is not advice. The full cross-check is in `research/poe2-league-cycle-economy.md`.
-- **Momentum (risky)** tab: the fastest 24-hour risers, with a warning line. In backtests, buying them lost about 12% over the next 24 hours.
+- Confidence is deliberately low. In a walk-forward test on four past leagues (train on earlier leagues, test on the next; liquid items; after 3–10% costs), the top 10 picks averaged +3.0% over 8 hours (median +0.8%, 52% going up, +0.5% to +4.0% depending on the league), −0.3% over 24 hours and −0.7% over 48 hours. Buying every liquid item lost about 3.3% over the same windows. The league-cycle curve alone did not beat the market. The fallback ranking (0.8.4 rebound logic, used before day 4 or without a league start) lost 3.7–4.7% over 24 hours in the same test. The popup footers quote these numbers (0.8.6; earlier builds quoted an older single-league backtest of +6.5% that did not hold up). That is not advice. The full cross-check is in `research/poe2-league-cycle-economy.md`.
+- **Momentum (risky)** tab: the fastest 24-hour risers, with a warning line. In a walk-forward test on 4 past leagues, buying the 10 fastest liquid risers lost 11.6% on average over the next 24 hours after costs (15.3% when thin items are included); only 36–38% of picks went up.
 
 **Alerts (0.8.5)**
 - A small pop-up appears when an 8-hour buy setup clears a strict per-phase bar on a liquid, foundational item: at least 1000 divine traded in 24 hours, traded in at least 22 of the last 24 hours, and one of Currency, Omens, Essences, Catalysts, Soul cores, Fragments, Ritual, Abyss, Runes, Emotions or Breach.
@@ -124,14 +124,18 @@ Replaces Price drift. It opens from the same chart icon and the same tray item. 
 
 ## Price badges
 
-- Small gold price numbers on currency-type items in the inventory and the stash: currency, essences, omens, runes, soul cores, catalysts, splinters, fragments, Delirium, Breach, Expedition, Abyss, idols and lineage supports.
+- Small gold price numbers on currency-type items in the inventory and the stash: currency, essences, omens, runes, soul cores, catalysts, splinters, fragments, Delirium, Breach, Expedition, Abyss, idols and lineage supports. Since 0.8.6 also on **uniques** (orange-edged badge, price marked "~").
 - Prices come from poe.ninja for the current league and refresh every 10 minutes. They use the same exalted / chaos / divine format as the rest of the app.
-- A badge shows only when the item icon clearly matches one poe.ninja item. Gear, waystones, uncut gems and unknown items get no badge.
+- **0.8.6, items poe.ninja does not list:** poe.ninja leaves out thin items (17 of the 82 essences in Forbidden Rites at the time of writing, e.g. Lesser Essence of Flames, Greater Essence of the Mind, Essence of Insulation). Their icons now come from poe2scout, so they are recognised instead of being mistaken for a look-alike. Their price comes from the market adviser's Currency Exchange history (median hourly price over 7 days, at least 10 units over 3 hours), else from poe2scout with 10+ listings, and is marked "~". A fallback price higher than a higher tier of the same essence is treated as a stray trade and dropped. Without a trustworthy price the item gets no badge.
+- **0.8.6, look-alike essences:** matching now also compares hue, so Insulation/Flames and Ice/Sorcery style pairs that differ mostly in colour are told apart. In a synthetic test of all 82 essences, 76 are priced correctly in grid tabs and 70 in the special essence-tab layout (was 48 and 31), with no wrong prices (was 1–5).
+- **0.8.6, uniques:** prices from poe2scout (`api.poe2scout.com`: public, MIT-licensed project, no login, no documented rate limit, served from a Cloudflare cache). The app sends about 21 small requests per 10-minute refresh, only while the game runs, with a User-Agent that names the project, plus each icon once. Only uniques with at least 20 listings get a price, shown as "~" because it is a typical listed price, not a sale. A unique is found by its whole footprint (2x3 armour, 1x4 staff and so on): the grid cells whose separators are hidden are grouped into a rectangle and matched against uniques of that size. Plain base art (about 540 bases, bundled in a small file) is matched at the same time, so a rare or magic item of a base never takes a unique's price. Uniques drawn with plain base art (e.g. Kalandra's Touch) are skipped.
+- A badge shows only when the item icon clearly matches one item. Rare, magic and normal gear, waystones, uncut gems and unknown items get no badge.
 - Greater and Perfect orbs are told apart by the II / III mark on the icon.
-- Settings > Price badges turns it on or off. It is on by default.
-- How it works: the app takes a screenshot of the game screen (2 per second when the panels are closed, 10 per second while they are open) and checks only the inventory and stash panels. It does not read game memory, does not send any input, and does not touch game files.
+- Settings > Price badges turns it on or off. It is on by default. The status line shows how many items have prices.
+- How it works: the app reads the game screen 15 times a second. While the panels are closed it only checks a thin strip of the inventory grid and the "Inventory" title (about 2 ms a frame). When the inventory opens it reads the inventory and stash panels. It does not read game memory, does not send any input, and does not touch game files.
+- **0.8.6 speed:** badges appear about 60 ms (worst about 100 ms) after the inventory or stash opens and hide about 50 ms (worst about 70 ms) after it closes, measured at 2560x1440 (0.8.5: about 590 ms / worst 830 ms to appear, 90 / 140 ms to hide). Matches are cached by slot content, so reopening a stash needs no matching. A cold first open draws the first badges at once and fills the rest within about a second.
 - 0.8.4: Price drift is replaced by the Market adviser. It keeps hourly Currency Exchange history and runs a hidden scoring job. The main tab shows dip recovery with a range, confidence, risk, and hold window. The Momentum (risky) tab shows the backtest warning.
-- 0.8.3: badges for a panel hide on the first frame after you close it (stash and inventory are tracked separately). Capture runs at 10 frames per second while badges are up, and drops back to 2 when they are not.
+- 0.8.3: badges for a panel hide on the first frame after you close it (stash and inventory are tracked separately). Capture ran at 10 frames per second while badges were up and 2 when they were not (replaced in 0.8.6, see above).
 - 0.8.2: the badge layer is now visible over the game. A click-through window on Windows needs a layered opacity set, which the earlier builds never did.
 - Settings shows whether the badge layer is on screen. A short log of window events is kept in price-badges.log in the app data folder (no screen content).
 - The badges sit in a transparent, click-through layer. It only shows while there are badges, and it is left out of screenshots and recordings.

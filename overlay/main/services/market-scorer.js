@@ -153,6 +153,21 @@ function run(dir, outFile, league, leagueStart) {
     items,
     stats: { ms: Date.now() - t0, cpuMs: Math.round((cpu.user + cpu.system) / 1000), rssMb: Math.round(process.memoryUsage().rss / 1048576), series: S.items.size }
   };
+  // 0.8.6: fallback prices for the price badges (items poe.ninja leaves out): median hourly price
+  // over the last 7 days, with the units traded behind it.
+  try {
+    const px = {};
+    for (const [id, s] of S.items) {
+      const ps = []; let units = 0;
+      for (let i = Math.max(0, t - 167); i <= t; i++) if (s.units[i] > 0 && Number.isFinite(s.p[i])) { ps.push(s.p[i]); units += s.units[i]; }
+      if (ps.length < 2 && units < 3) continue;
+      ps.sort((a, b) => a - b);
+      px[id] = [+ps[Math.floor(ps.length / 2)].toPrecision(4), Math.round(units), ps.length];
+    }
+    const pxFile = path.join(path.dirname(outFile), 'cx-prices.json');
+    fs.writeFileSync(pxFile + '.tmp', JSON.stringify({ at: Date.now(), league, px }));
+    fs.renameSync(pxFile + '.tmp', pxFile);
+  } catch { /* badges fall back to poe2scout */ }
   fs.writeFileSync(outFile + '.tmp', JSON.stringify(out));
   fs.renameSync(outFile + '.tmp', outFile);
   return out;

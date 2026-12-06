@@ -76,7 +76,8 @@
     if (st.state === "error") return "Not working: " + (st.message || "unknown error") + ".";
     if (st.state !== "running") return "Starting...";
     const kinds = (st.panels || []).map((p) => p.kind === "quad" ? "quad stash" : p.kind === "special" ? "special stash tab" : p.kind);
-    if (!kinds.length) return "Ready. Open your inventory or stash in the game.";
+    const src = s.sources ? " (" + s.priced + " items priced" + (s.sources.uniquesPriced ? ", incl. " + s.sources.uniquesPriced + " uniques" : "") + ")" : "";
+    if (!kinds.length) return "Ready" + src + ". Open your inventory or stash in the game.";
     return "Reading: " + kinds.join(" + ") + " \u00b7 " + st.cells + " priced \u00b7 " + st.ms + " ms per frame" + (st.cells ? (s.layer ? " \u00b7 badge layer is on screen." : " \u00b7 badge layer is NOT on screen.") : ".");
   }
   function paint(s) {
@@ -91,8 +92,8 @@
     node.className = "settings-card price-badges-card";
     node.id = "settings-price-badges";
     node.innerHTML = '<div class="settings-card-header"><h2 class="settings-section-title">Price badges</h2></div>'
-      + '<div class="checkbox-grid"><label class="toggle-card toggle-card-full"><input type="checkbox" class="badges-toggle" checked><span>Show poe.ninja prices on currency, essences, omens, runes and other non-gear items in the inventory and stash</span></label></div>'
-      + '<p class="helper-text">Reads the game screen only while Path of Exile 2 is running (no input, no game files). Run the game in borderless windowed mode. Gear never gets a badge.</p>'
+      + '<div class="checkbox-grid"><label class="toggle-card toggle-card-full"><input type="checkbox" class="badges-toggle" checked><span>Show prices on currency, essences, omens, runes, other non-gear items and uniques in the inventory and stash</span></label></div>'
+      + '<p class="helper-text">Reads the game screen only while Path of Exile 2 is running (no input, no game files). Run the game in borderless windowed mode. Prices: poe.ninja, with Currency Exchange history and poe2scout for items poe.ninja does not list. Uniques use poe2scout listings and show a rough price marked ~. Rare, magic and normal gear never gets a badge.</p>'
       + '<p class="helper-text badges-status"></p>';
     node.querySelector(".badges-toggle").addEventListener("change", (event) => {
       const box = event.currentTarget;

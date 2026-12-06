@@ -42,6 +42,12 @@ for (let i = 1; i < LG.length; i++) {
       add('cross-league ridge, no phase', test, t, top((r) => dot(M85b[H], r.base) - cost(r)), mkt);
       add('0.8.5 (cross-league + phase)', test, t, top((r) => dot(M85[H], [...r.base, ...r.ph[H]]) - cost(r)), mkt);
       add('phase curve only (drift)', test, t, top((r) => r.ph[H][1] - cost(r)), mkt);
+      // 0.8.6: what the app's other rankings would have earned, for honest footers.
+      add('rebound score only (fallback)', test, t, top((r) => r.sc), mkt);
+      const risers = ok.filter((r) => r.mom24 > 0).sort((a, b) => b.mom24 - a.mom24).slice(0, N).map(net);
+      if (risers.length) add('Momentum: top 24h risers (liquid)', test, t, risers, mkt);
+      const thin = rs.filter((r) => r.y[H] !== undefined && r.vol24 >= 20 && r.mom24 > 0).sort((a, b) => b.mom24 - a.mom24).slice(0, N).map(net);
+      if (thin.length) add('Momentum: top 24h risers (incl. thin)', test, t, thin, mkt);
       for (const r of ok) preds.push({ lg: test, t, id: r.id, name: r.name, cat: r.cat, g: r.g, vol24: r.vol24, breadth: r.breadth, H, pred: dot(M85[H], [...r.base, ...r.ph[H]]) - cost(r), net: net(r), mom24: r.mom24 });
     }
   }

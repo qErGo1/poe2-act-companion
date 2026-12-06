@@ -1,17 +1,24 @@
 (() => {
   "use strict";
-  // Hidden window: read-only capture of the game's screen (2 fps idle, 10 fps while a panel is open).
+  // Hidden window: read-only capture of the game's screen at 15 fps. Idle frames only run a tiny probe
+  // (a two-row band of the inventory grid); full matching runs when a panel is open.
   // Frames stay in memory; nothing is stored or sent anywhere (except opt-in debug captures of
   // detected panels, enabled only by a flag file in the app's data folder).
   const api = window.poeBadges;
   const V = window.poeBadgeVision;
   const fmt = window.poePriceFormat;
-  const IDLE_MS = 500, ACTIVE_MS = 100, GRACE_MS = 200;
-  let periodMs = IDLE_MS, track = null;
+  const FRAME_MS = 66, GRACE_MS = 200;
+  // While a panel stays open: full analysis every 3rd frame (about 5 fps), or every frame while
+  // some slots still wait for matching; the probe still checks every frame, so closing hides at once.
+  const FULL_EVERY = 3, MATCH_BUDGET_MS = 45;
+  const periodMs = FRAME_MS;
+  let track = null;
+  let open = false, sinceFull = 0, pending = 0, backoff = 0;
+  const timing = { probe: 0, full: 0 };
   let info = null, refs = [], rates = null;
   const prices = new Map();
   const state = {};
-  let frames = 0, lastSent = "", lastTag = "", path = "", pixelPath = "";
+  let frames = 0, lastBeat = 0, lastSent = "", lastTag = "", path = "", pixelPath = "";
 
   function fail(message) { api.send("badges:error", String(message && message.message ? message.message : message)); }
 
@@ -20,8 +27,10 @@
     for (const r of list) {
       const px = r.rgba;
       const icon = { width: r.width, height: r.height, data: new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength) };
-      out.push({ id: r.id, name: r.name, group: r.group, f: V.refFeatures(icon, { fill: 0.96 }) });
-      prices.set(r.id, r.divine);
+      const cw = r.cw || 1, ch = r.ch || 1;
+      const f = cw > 1 || ch > 1 ? V.itemRefFeatures(icon, cw, ch) : V.refFeatures(icon, { fill: 0.96 });
+      out.push({ id: r.id, name: r.name, group: r.group, kind: r.kind || "cur", cw, ch, f });
+      if (r.kind !== "base") prices.set(r.id, { divine: r.divine, approx: Boolean(r.approx) });
     }
     return out;
   }
@@ -137,15 +146,6 @@
     } catch { /* debug only */ }
   }
 
-  function setCaptureRate(active) {
-    const next = active ? ACTIVE_MS : IDLE_MS;
-    if (next === periodMs) return;
-    periodMs = next;
-    if (track && track.applyConstraints) {
-      try { void track.applyConstraints({ frameRate: active ? 10 : 2 }); } catch { /* desktop capture may ignore this */ }
-    }
-  }
-
   // Keep a short-lived copy of a match only while its panel is still open, so a single
   // bad frame does not flicker a badge. A closed panel drops its badges on that frame.
   function publishCells(result) {
@@ -155,10 +155,11 @@
     for (const p of result.panels || []) open.add(p.kind === "inventory" ? "inventory" : "stash");
     const cells = [], seen = new Set();
     for (const c of result.cells) {
-      const divine = prices.get(c.ref.id);
-      if (!(divine > 0)) continue;
+      const price = prices.get(c.ref.id);
+      if (!price || !(price.divine > 0)) continue;
       const region = c.region || "inventory";
-      const cell = { x: c.x, y: c.y, w: c.w, h: c.h, text: fmt.formatPrice(divine, rates, c.ref.id), id: c.ref.id, region };
+      const unique = c.ref.kind === "unique";
+      const cell = { x: c.x, y: c.y, w: c.w, h: c.h, text: (price.approx ? "~" : "") + fmt.formatPrice(price.divine, rates, c.ref.id), id: c.ref.id, region, kind: unique ? "unique" : "cur", u: c.item ? c.w / (c.ref.cw || 1) : c.h };
       const key = region + ":" + c.x + "," + c.y;
       state.held.set(key, { cell, until: now + GRACE_MS });
       seen.add(key);
@@ -174,27 +175,98 @@
     return cells;
   }
 
-  async function processFrame(source, W, H) {
-    const t0 = performance.now();
-    info.width = W; info.height = H;
-    // The stash only opens together with the inventory, so read the left side only when needed.
-    let areas = await grabAreas(source, W, H, Boolean(state.inv));
-    let result = V.analyzeFrame(reader(areas), W, H, refs, state);
-    if (state.inv && areas.length === 1) {
-      areas = await grabAreas(source, W, H, true);
-      result = V.analyzeFrame(reader(areas), W, H, refs, state);
-    }
-    const cells = publishCells(result);
-    setCaptureRate(result.panels.length > 0);
-    const ms = Math.round(performance.now() - t0);
+  function send(cells, panels, ms) {
     frames++;
-    const key = JSON.stringify(cells) + "|" + result.panels.map((p) => p.kind).join(",");
-    const tag = result.panels.map((p) => p.kind).join("-");
-    if (key !== lastSent || frames % 10 === 0) {
+    const key = JSON.stringify(cells) + "|" + panels.map((p) => p.kind).join(",");
+    // On change, plus a heartbeat about every 2 s so the settings status stays live.
+    if (key !== lastSent || frames - lastBeat >= 30) {
+      lastBeat = frames;
       lastSent = key;
       const heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
-      api.send("badges:result", { width: W, height: H, cells, panels: result.panels, ms, frames, path: path + "/" + pixelPath, heap, period: periodMs });
+      api.send("badges:result", { width: info.width, height: info.height, cells, panels, ms, frames, path: path + "/" + pixelPath, heap, period: periodMs, probeMs: +timing.probe.toFixed(2), fullMs: +timing.full.toFixed(1), pending });
     }
+  }
+  async function grabRects(source, W, H, rects, key) {
+    if (typeof VideoFrame === "function" && source instanceof VideoFrame && pixelPath !== "canvas") {
+      try {
+        const out = [];
+        for (let i = 0; i < rects.length; i++) out.push(await copyRect(source, key + i, rects[i]));
+        if (out.every(Boolean)) return out;
+      } catch { /* canvas below */ }
+    }
+    return canvasRects(source, W, H, rects);
+  }
+  // Probe: inventory grid band, plus the title banner once a template exists.
+  // Returns { band: grid lines seen, header: banner matches the template (null = no template) }.
+  let header = null, headerMiss = 0;
+  async function probe(source, W, H) {
+    const rb = V.probeRect(W, H), rh = V.headerRect(W, H);
+    const [band, head] = await grabRects(source, W, H, [rb, rh], "probe");
+    const bandHit = V.probeInventory(reader([band]), W, H, state);
+    let headHit = null;
+    if (header && head) headHit = V.patchDiff(V.patchSig(head), header) < 12;
+    return { band: bandHit, header: headHit, head };
+  }
+  // Panel closed: drop every badge on this frame (the vision state keeps its caches for a reopen).
+  function closeAll() {
+    open = false; pending = 0; sinceFull = 0;
+    if (state.held) state.held.clear();
+    state.stash = state.quad = null;
+    send([], [], 0);
+  }
+  async function processFrame(source, W, H) {
+    info.width = W; info.height = H;
+    const t0 = performance.now();
+    let head = null;
+    if (!open || (sinceFull < FULL_EVERY - 1 && !pending)) {
+      const p = await probe(source, W, H);
+      head = p.head;
+      timing.probe = timing.probe * 0.9 + (performance.now() - t0) * 0.1;
+      if (open) {
+        if (p.band) { sinceFull++; return; }
+        // Grid band gone: closed, unless the title banner is still there (a tooltip over the band);
+        // then let a full pass decide on this frame.
+        if (p.header !== true) { closeAll(); return; }
+      } else {
+        const hit = p.band || p.header === true;
+        // Never calibrated (no banner template yet): a full check once a second catches an
+        // inventory whose top rows are covered by gear.
+        const slowCheck = !header && frames % 15 === 0;
+        if (!hit && !slowCheck) { send([], [], Math.round(performance.now() - t0)); backoff = 0; return; }
+        // Probe says open but the last full pass found nothing: do not rerun it on every frame.
+        if (hit && backoff > 0) { backoff--; frames++; return; }
+      }
+    }
+    sinceFull = 0;
+    // The stash only opens together with the inventory, so read the left side only when needed.
+    let areas = await grabAreas(source, W, H, Boolean(state.inv));
+    let result = V.analyzeFrame(reader(areas), W, H, refs, state, { budgetMs: MATCH_BUDGET_MS });
+    if (state.inv && areas.length === 1) {
+      areas = await grabAreas(source, W, H, true);
+      result = V.analyzeFrame(reader(areas), W, H, refs, state, { budgetMs: MATCH_BUDGET_MS });
+    }
+    pending = result.pending || 0;
+    const wasOpen = open;
+    open = result.panels.length > 0;
+    if (!open) backoff = 5;
+    // Banner template: taken from the first confirmed open inventory; retaken if it stops
+    // matching for several confirmed-open passes (UI or resolution change).
+    const invOpen = result.panels.some((p) => p.kind === "inventory");
+    if (invOpen) {
+      if (!head) head = (await grabRects(source, W, H, [V.headerRect(W, H)], "head"))[0];
+      if (head) {
+        const sig = V.patchSig(head);
+        if (!header) header = sig;
+        else if (V.patchDiff(sig, header) >= 12) { if (++headerMiss >= 3) { header = sig; headerMiss = 0; } }
+        else headerMiss = 0;
+      }
+    }
+    const cells = publishCells(result);
+    const ms = Math.round(performance.now() - t0);
+    timing.full = timing.full * 0.8 + ms * 0.2;
+    if (!open && wasOpen) { closeAll(); return; }
+    send(cells, result.panels, ms);
+    const tag = result.panels.map((p) => p.kind).join("-");
     if (info.debug && tag && tag !== lastTag) void saveDebug(areas, tag, result);
     lastTag = tag;
   }
@@ -232,24 +304,28 @@
       last = now;
       try { await processFrame(video, video.videoWidth, video.videoHeight); } catch (error) { fail(error); }
       busy = false;
-    }, ACTIVE_MS);
+    }, FRAME_MS);
   }
 
   async function start() {
     info = await api.invoke("badges:init");
     if (!info || !info.sourceId) return fail("No screen source");
-    const data = await api.invoke("badges:refs");
-    if (!data || !data.refs || !data.refs.length) return fail("No poe.ninja data");
+    const data = await api.invoke("badges:refs", "cur");
+    if (!data || !data.refs || !data.refs.length) return fail("No price data");
     rates = data.rates;
     refs = buildRefs(data.refs);
+    // Uniques and base art load in the background; currency badges work meanwhile.
+    api.invoke("badges:refs", "more").then((more) => {
+      if (more && more.refs && more.refs.length) refs = refs.concat(buildRefs(more.refs));
+    }).catch(() => undefined);
     api.on("badges:prices", (update) => {
       if (!update) return;
       rates = update.rates || rates;
-      for (const [id, divine] of update.prices || []) prices.set(id, divine);
+      for (const [id, divine, approx] of update.prices || []) prices.set(id, { divine, approx: Boolean(approx) });
     });
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: info.sourceId, minWidth: info.width, maxWidth: info.width, minHeight: info.height, maxHeight: info.height, maxFrameRate: 10 } }
+      video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: info.sourceId, minWidth: info.width, maxWidth: info.width, minHeight: info.height, maxHeight: info.height, maxFrameRate: 15 } }
     });
     track = stream.getVideoTracks()[0];
     if (typeof MediaStreamTrackProcessor === "function") { path = "processor"; await runWithProcessor(track); }
