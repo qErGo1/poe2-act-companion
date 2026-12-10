@@ -21,7 +21,7 @@ const TYPES = ["Currency", "Fragments", "Abyss", "Essences", "SoulCores", "Idols
 const SKIP_NAME = /^(Uncut |Thaumaturgic Flux)/i;
 const SCOUT = "https://api.poe2scout.com/poe2";
 // Descriptive User-Agent with the project link; one book refresh is ~21 requests per 10 min, only while the game runs.
-const SCOUT_UA = "POE2ActCompanion/0.8.6 (+https://github.com/qErGo1/poe2-act-companion)";
+const SCOUT_UA = "POE2ActCompanion/1.0.0 (+https://github.com/qErGo1/poe2-act-companion)";
 const SCOUT_CURRENCY = ["currency", "fragments", "runes", "essences", "ultimatum", "expedition", "ritual", "breach", "abyss", "lineagesupportgems", "delirium", "idol", "verisium", "vaal"];
 const SCOUT_UNIQUES = ["accessory", "armour", "flask", "jewel", "weapon", "sanctum"];
 // poe.ninja PoE2 unique pages: /poe2/economy/<league>/unique-armours etc. (every unique category it lists).
@@ -255,8 +255,9 @@ async function loadBook() {
     plog("book: " + JSON.stringify(stats) + " league " + league);
     return { league, rates, items: [...items.values()], stats, at: Date.now() };
 }
-// Icons may be any w x h cells (uniques); the bitmap must match the footprint's aspect.
-async function iconBitmap(url, cw, ch) {
+// Icons may be any w x h cells (uniques); the bitmap must match the footprint's aspect, except for
+// uniques whose art is smaller than the slot (some quarterstaves, wands, foci): the vision side centres those.
+async function iconBitmap(url, cw, ch, anyAspect) {
     const dir = userFile("price-badge-icons");
     (0, node_fs_1.mkdirSync)(dir, { recursive: true });
         // Same cache key as before 0.8.6 for poe.ninja icons (relative path), so nothing is fetched again.
@@ -274,7 +275,7 @@ async function iconBitmap(url, cw, ch) {
     }
     const native = electron_1.nativeImage.createFromBuffer(buffer);
     const size = native.getSize();
-    if (!size.width || !size.height || Math.abs(size.width / size.height - (cw || 1) / (ch || 1)) > 0.12)
+    if (!size.width || !size.height || (!anyAspect && Math.abs(size.width / size.height - (cw || 1) / (ch || 1)) > 0.12))
         return null;
     const bgra = native.toBitmap();
     const rgba = new Uint8Array(bgra.length);
@@ -369,7 +370,7 @@ class PriceBadges {
                 while (queue.length) {
                     const item = queue.shift();
                     try {
-                        const bitmap = await iconBitmap(item.image, item.cw, item.ch);
+                        const bitmap = await iconBitmap(item.image, item.cw, item.ch, item.kind === "unique");
                         if (bitmap)
                             out.push({ id: item.id, name: item.name, group: item.image, kind: item.kind, cw: item.cw, ch: item.ch, divine: item.divine, approx: Boolean(item.approx), more: Boolean(item.more), ...bitmap });
                     }

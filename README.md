@@ -1,6 +1,6 @@
 # POE2 Act Companion
 
-Private build of the Electron overlay, with separate sticky tool windows. Version 0.8.7 uses the Kandinsky dark visual system from Pixelbot: solid near-black panels, hairline borders, and yellow only for the current action or a price.
+Private build of the Electron overlay, with separate sticky tool windows. Version 1.0.0 uses Pixel's Tarnished Brass & Ash system: flat warm-dark panels, 1px rules, brass only for prices, timers and the current action, and bundled Source Sans 3 / IBM Plex Mono fonts.
 
 ## Install
 
@@ -20,9 +20,11 @@ Right-click the tray icon and open Tools. Each item is its own window. Drag it b
 - Zone lap: starts when the game log enters a zone.
 - Divine rate, Prices, Loot pile, Price drift. Ctrl+Shift+P toggles Prices.
 - Prices show in exalted under 1 chaos, in chaos under 1 divine, and in divine above that.
-- Price badges: small poe.ninja prices on currency, essences, omens, runes and other currency-type items in the inventory and stash. It reads the screen only. Play in borderless windowed. Turn it off in Settings > Price badges.
+- Price badges: small poe.ninja prices on currency, essences, omens, runes and other currency-type items, and on uniques of every size (rings to 2x4 weapons), in the inventory and stash. It reads the screen only. Play in borderless windowed. Turn it off in Settings > Price badges.
 - Loot pile is paused: GGG has no Path of Exile 2 stash API yet, so the stash scan is off.
 
 See [FEATURES.md](FEATURES.md) for the full list.
 
+## Tests
 
+`node --test overlay/test/*.test.js` runs the unique price badge regression test (helmets, boots, gloves, body armours, two-handed and long weapons, rings, amulets, belts) on a bundled 2560x1440 fixture.

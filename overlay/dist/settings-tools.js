@@ -1,9 +1,9 @@
 (() => {
-  if (!document.querySelector("link[data-kandinsky]")) {
+  if (!document.querySelector("link[data-pixel]")) {
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "./kandinsky.css";
-    link.setAttribute("data-kandinsky", "");
+    link.href = "./pixel.css";
+    link.setAttribute("data-pixel", "");
     document.head.appendChild(link);
   }
   // Adds the pathofexile.com sign-in card to the settings window.

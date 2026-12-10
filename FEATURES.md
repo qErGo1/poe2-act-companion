@@ -1,20 +1,20 @@
-# POE2 Act Companion Overlay 0.8.7
+# POE2 Act Companion Overlay 1.0.0
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v0.8.7](https://github.com/qErGo1/poe2-act-companion/releases/tag/v0.8.7)
+Release: [v1.0.0](https://github.com/qErGo1/poe2-act-companion/releases/tag/v1.0.0)
 
-## Visual system (0.8.7)
+## Visual system (1.0.0)
 
-The interface now follows the Pixelbot Kandinsky dark system. Behavior is unchanged.
+Every window follows Pixel's "worn field instrument" system (Tarnished Brass & Ash). It replaces the yellow Kandinsky look of 0.8.7. Behaviour is unchanged.
 
-- Surfaces are solid near-black: page `#0a0a0a`, panels `#111111`, controls `#161616`, hairline borders `#232323`.
-- Text is `#ececec`. Secondary labels are `#888888`, 10px, uppercase, wider tracking.
-- Yellow `#F1AE03` is only the current action, the active tab, or a price. Hover is `#D99D02`.
-- Meaning colors stay small: blue `#7DA8EF` for the next zone and links, green `#34A87A` for completed or up, orange `#E3943A` for league and unique badges, red `#DC2404` for danger, missed, and down.
-- Cards are 10px radius. Buttons and fields are 8px. No glass, no purple glow, no gold gradients.
-- Classic and dark fantasy share this surface. The theme switch no longer paints a second palette.
-- Focus rings are yellow. Motion stops when the system asks for reduced motion.
+- Surfaces: base `#161412`, panels `#211E1A`, 1px rules `#4A4036`.
+- Text is bone `#E8E0D4`; secondary labels are ash `#8C8175`, small caps with wide tracking.
+- Brass `#B8864A` / `#D4A574` marks prices, timers, the current action and the active tab. Blood `#8B3A3A` / `#5C2A2A` marks risk, missing logs and missed rewards. Verdigris `#4A6B5A` marks gains, collected bonuses and the live zone on the map.
+- Corners are 0–2px. No gradients, glows, blur, purple or ambient pulse animations; only the idle fade moves.
+- Fonts are bundled: Source Sans 3 for the interface, IBM Plex Mono only for prices and timers.
+- Idle windows fade to 0.45 and return to full opacity on hover.
+- The act-atlas map art and the interlude parchment are kept as they were.
 
 ## Overlay
 
@@ -136,15 +136,16 @@ Replaces Price drift. It opens from the same chart icon and the same tray item. 
 
 ## Price badges
 
-- Small gold price numbers on currency-type items in the inventory and the stash: currency, essences, omens, runes, soul cores, catalysts, splinters, fragments, Delirium, Breach, Expedition, Abyss, idols and lineage supports. Since 0.8.6 also on **uniques** (orange-edged badge, price marked "~").
+- Small brass price numbers (IBM Plex Mono) on currency-type items in the inventory and the stash: currency, essences, omens, runes, soul cores, catalysts, splinters, fragments, Delirium, Breach, Expedition, Abyss, idols and lineage supports. Since 0.8.6 also on **uniques** (brass-edged badge, price marked "~").
 - Prices come from poe.ninja for the current league and refresh every 10 minutes. They use the same exalted / chaos / divine format as the rest of the app.
 - **0.8.6, items poe.ninja does not list:** poe.ninja leaves out thin items (17 of the 82 essences in Forbidden Rites at the time of writing, e.g. Lesser Essence of Flames, Greater Essence of the Mind, Essence of Insulation). Their icons now come from poe2scout, so they are recognised instead of being mistaken for a look-alike. Their price comes from the market adviser's Currency Exchange history (median hourly price over 7 days, at least 10 units over 3 hours), else from poe2scout with 10+ listings, and is marked "~". A fallback price higher than a higher tier of the same essence is treated as a stray trade and dropped. Without a trustworthy price the item gets no badge.
 - **0.8.6, look-alike essences:** matching now also compares hue, so Insulation/Flames and Ice/Sorcery style pairs that differ mostly in colour are told apart. In a synthetic test of all 82 essences, 76 are priced correctly in grid tabs and 70 in the special essence-tab layout (was 48 and 31), with no wrong prices (was 1–5).
-- **0.8.6, uniques:** prices and icons from poe.ninja's PoE2 unique pages (weapons, armours, accessories, flasks, jewels, charms, tablets, relics: every unique category it lists), 8 requests per 10-minute refresh, only while the game runs. Runeforged and Runemastered copies share the plain unique's art, so the badge shows the plain copy's price and adds a "+" when a rune copy sells for more than twice as much. Only uniques with at least 10 listings get a price, shown as "~" because it is a listed-price estimate, not a sale. poe2scout fills in only the few uniques poe.ninja does not list. A unique is found by its whole footprint (2x3 armour, 1x4 staff and so on): the grid cells whose separators are hidden are grouped into a rectangle and matched against uniques of that size. Plain base art (about 540 bases, bundled in a small file) is matched at the same time, so a rare or magic item of a base never takes a unique's price. Uniques drawn with plain base art (e.g. Kalandra's Touch) are skipped.
+- **0.8.6, uniques:** prices and icons from poe.ninja's PoE2 unique pages (weapons, armours, accessories, flasks, jewels, charms, tablets, relics: every unique category it lists), 8 requests per 10-minute refresh, only while the game runs. Runeforged and Runemastered copies share the plain unique's art, so the badge shows the plain copy's price and adds a "+" when a rune copy sells for more than twice as much. Only uniques with at least 10 listings get a price, shown as "~" because it is a listed-price estimate, not a sale. poe2scout fills in only the few uniques poe.ninja does not list. A unique is found by its whole footprint (2x3 armour, 1x4 staff and so on): matched against uniques of that size (see 1.0.0 below for how the footprint is found). Plain base art (about 540 bases, bundled in a small file) is matched at the same time, so a rare or magic item of a base never takes a unique's price. Uniques drawn with plain base art (e.g. Kalandra's Touch) are skipped.
 - A badge shows only when the item icon clearly matches one item. Rare, magic and normal gear, waystones, uncut gems and unknown items get no badge.
 - Greater and Perfect orbs are told apart by the II / III mark on the icon.
 - Settings > Price badges turns it on or off. It is on by default. The status line shows how many items have prices.
 - How it works: the app reads the game screen 15 times a second. While the panels are closed it only checks a thin strip of the inventory grid and the "Inventory" title (about 2 ms a frame). When the inventory opens it reads the inventory and stash panels. It does not read game memory, does not send any input, and does not touch game files.
+- **1.0.0, uniques on gear:** helmets, boots, gloves, body armours, shields and two-handed or long weapons now get badges. 0.8.6 found an item's footprint by looking for grid lines hidden under it, but PoE 2 draws the grid through items too, so only dense 1-row art such as belts was found. Now every rectangle of a known unique size over occupied slots is a candidate. Candidates are dropped when art runs across their outer edge, then matched, and the best non-overlapping matches win. Items on the red "cannot use" background are matched as if they were on navy. Unique art smaller than its slot (some quarterstaves, wands, foci) is matched centred, as the game draws it. In a synthetic 2560x1440 test of all 449 uniques in stash and inventory, helmets went from 10% to 98–100%, boots from 8% to 100%, body armours from 1% to 100%, and every two-handed and long weapon class from 0% to 100%, with no wrong prices. Rings and amulets are at 90–96% (was 77–88%). `overlay/test/unique-footprints.test.js` keeps this from regressing.
 - **0.8.6 speed:** badges appear about 60 ms (worst about 100 ms) after the inventory or stash opens and hide about 50 ms (worst about 70 ms) after it closes, measured at 2560x1440 (0.8.5: about 590 ms / worst 830 ms to appear, 90 / 140 ms to hide). Matches are cached by slot content, so reopening a stash needs no matching. A cold first open draws the first badges at once and fills the rest within about a second.
 - 0.8.4: Price drift is replaced by the Market adviser. It keeps hourly Currency Exchange history and runs a hidden scoring job. The main tab shows dip recovery with a range, confidence, risk, and hold window. The Momentum (risky) tab shows the backtest warning.
 - 0.8.3: badges for a panel hide on the first frame after you close it (stash and inventory are tracked separately). Capture ran at 10 frames per second while badges were up and 2 when they were not (replaced in 0.8.6, see above).

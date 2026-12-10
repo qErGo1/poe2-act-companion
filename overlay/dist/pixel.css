@@ -1,0 +1,597 @@
+/* POE2 Act Companion 0.8.7
+   Visual system: Pixel's "worn field instrument", Tarnished Brass & Ash.
+   base #161412, surface #211E1A, rule #4A4036, bone #E8E0D4, ash #8C8175,
+   brass #B8864A / #D4A574 for prices, timers and the primary accent,
+   blood #8B3A3A (#C9746A text) for risk, verdigris #4A6B5A (#86AE97 text) for gains.
+   Flat plates, 1px rules, 0-2px corners. No gradients, glows, blur or purple.
+   Source Sans 3 for the UI, IBM Plex Mono only for prices and timers (both OFL, in fonts/). */
+@font-face { font-family: "Source Sans 3"; src: url("fonts/SourceSans3-VariableFont_wght.ttf") format("truetype"); font-weight: 200 900; font-display: block; }
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/IBMPlexMono-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/IBMPlexMono-Medium.ttf") format("truetype"); font-weight: 500 700; font-display: block; }
+
+:root,
+body,
+.theme-classic,
+.theme-dark-fantasy,
+.theme-dark-fantasy.fx-off,
+.theme-dark-fantasy.fx-subtle,
+.theme-dark-fantasy.fx-normal,
+.theme-dark-fantasy.fx-rich,
+.fx-off,
+.fx-subtle,
+.fx-normal,
+.fx-rich {
+  --theme-bg: #161412 !important;
+  --theme-panel: #211e1a !important;
+  --theme-panel-strong: #161412 !important;
+  --theme-card: #161412 !important;
+  --theme-card-soft: #161412 !important;
+  --theme-border: #4a4036 !important;
+  --theme-border-soft: #34302a !important;
+  --theme-text: #e8e0d4 !important;
+  --theme-muted: #8c8175 !important;
+  --theme-violet: #b8864a !important;
+  --theme-violet-soft: rgba(184,134,74, 0.14) !important;
+  --theme-gold: #b8864a !important;
+  --theme-gold-soft: rgba(184,134,74, 0.12) !important;
+  --ui-gold-quiet: #b8864a !important;
+  --ui-gold-calm: #b8864a !important;
+  --ui-gold-muted: rgba(184,134,74, 0.22) !important;
+  --ui-border-muted: #4a4036 !important;
+  --ui-border-soft: #34302a !important;
+  --ui-border-hairline: #4a4036 !important;
+  --ui-card-bg: #161412 !important;
+  --ui-card-bg-soft: #161412 !important;
+  --ui-card-bg-strong: #2a2622 !important;
+  --ui-danger-quiet-bg: rgba(139,58,58, 0.12) !important;
+  --ui-danger-quiet-border: #8b3a3a !important;
+  --ui-success-quiet-bg: rgba(74,107,90, 0.12) !important;
+  --ui-success-quiet-border: #4a6b5a !important;
+  --route-current-border: #b8864a !important;
+  --route-current-bg: rgba(184,134,74, 0.12) !important;
+  --route-completed-border: #4a4036 !important;
+  --route-completed-bg: #161412 !important;
+  --route-pending-border: #34302a !important;
+  --route-pending-bg: #161412 !important;
+  --route-missed-border: #8b3a3a !important;
+  --route-missed-bg: rgba(139,58,58, 0.12) !important;
+  --overlay-chrome-border: #4a4036 !important;
+  --overlay-chrome-border-hover: #b8864a !important;
+  --overlay-chrome-bg: #161412 !important;
+  --overlay-chrome-bg-hover: #2a2622 !important;
+  --overlay-control-blue-border: #8c8175 !important;
+  --overlay-control-gold-border: #b8864a !important;
+  --overlay-control-gold-glow: transparent !important;
+  --overlay-control-violet-border: #b8864a !important;
+  --overlay-control-red-border: #8b3a3a !important;
+  --overlay-hover-shell-border: #34302a !important;
+  --overlay-hover-shell-bg: #2a2622 !important;
+  --overlay-hover-blue-border: #8c8175 !important;
+  --overlay-hover-gold-border: #b8864a !important;
+  --overlay-hover-gold-glow: transparent !important;
+  --overlay-hover-violet-border: #b8864a !important;
+  --overlay-hover-red-border: #8b3a3a !important;
+  --fx-gold: #b8864a !important;
+  --fx-gold-soft: rgba(184,134,74, 0.12) !important;
+  --fx-panel-edge: none !important;
+  --fx-panel-edge-blue: none !important;
+  --companion-surface: #211e1a !important;
+  --companion-surface-strong: #161412 !important;
+  --companion-surface-soft: #161412 !important;
+  --companion-border: #4a4036 !important;
+  --companion-border-strong: #b8864a !important;
+  --companion-gold: #b8864a !important;
+  --companion-gold-soft: rgba(184,134,74, 0.12) !important;
+  --companion-panel-radius: 2px !important;
+  --companion-panel-line: #4a4036 !important;
+  --companion-panel-line-soft: #34302a !important;
+  --companion-panel-hover: #2a2622 !important;
+  --companion-panel-highlight: rgba(184,134,74, 0.12) !important;
+  --companion-panel-shadow: none !important;
+  --df-companion-panel: #211e1a !important;
+  --df-companion-card: #161412 !important;
+  --df-companion-card-strong: #2a2622 !important;
+  --df-companion-border: #4a4036 !important;
+  --df-companion-border-soft: #34302a !important;
+  --df-companion-gold: #b8864a !important;
+  --df-companion-gold-soft: rgba(184,134,74, 0.12) !important;
+  --df-companion-blue: #8c8175 !important;
+  --overlay-section-border: #4a4036 !important;
+  --overlay-section-bg-top: #161412 !important;
+  --overlay-section-bg-bottom: #211e1a !important;
+  --overlay-section-glow: none !important;
+  --accent: #b8864a !important;
+  --font-ui: "Source Sans 3", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace !important;
+  --font-reading: "Source Sans 3", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important;
+  --font-caps: "Source Sans 3", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important;
+  --font-display: "Source Sans 3", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root,
+button,
+input,
+select,
+textarea {
+  font-family: "Source Sans 3", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important;
+  font-weight: 400;
+}
+
+.settings-page,
+.companion-page,
+.info-page,
+.report-page,
+.community-page,
+.update-page,
+.close-confirm-page,
+.support-page {
+  background: #161412 !important;
+  background-image: none !important;
+  color: #e8e0d4 !important;
+}
+
+.overlay-page {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+.settings-page::before,
+.settings-page::after,
+.companion-page::before,
+.companion-page::after,
+.theme-dark-fantasy.settings-page::before,
+.theme-dark-fantasy.settings-page::after,
+.theme-dark-fantasy.companion-page::before,
+.theme-dark-fantasy.companion-page::after,
+.visual-fx-intensity-field::after,
+.hud-block::before,
+.hud-block::after,
+.companion-block::after {
+  background: none !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+
+.overlay-shell,
+.overlay-timer-only-card,
+.overlay-collapsed-shell,
+.loading-shell,
+.settings-card,
+.companion-card,
+.report-card,
+.info-card,
+.community-card,
+.update-card,
+.close-confirm-card,
+.settings-header,
+.settings-header.window-drag-strip,
+.hud-block,
+.checklist-section,
+.zone-bonuses-section,
+.league-reward-section,
+.hud-next-block,
+.skip-section,
+.speedrun-section,
+.info-section,
+.companion-block,
+.route-overview-card,
+.summary-stat,
+.summary-result-facts .summary-stat,
+.toggle-card,
+.settings-select-menu,
+.settings-select-button,
+.danger-card,
+.overlay-theme-preference-card,
+.zone-command-center,
+.act-split-table,
+.reminders-next-card,
+.longest-zone-rank {
+  background: #211e1a !important;
+  background-image: none !important;
+  border: 1px solid #4a4036 !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: #e8e0d4 !important;
+}
+
+.checklist-section { border-left: 1px solid #b8864a !important; }
+.zone-bonuses-section { border-left: 1px solid #4a6b5a !important; }
+.league-reward-section { border-left: 1px solid #b8864a !important; }
+.hud-next-block { border-left: 1px solid #8c8175 !important; }
+.skip-section { border-left: 1px solid #8c8175 !important; }
+.speedrun-section { border-left: 1px solid #b8864a !important; }
+.info-section { border-left: 1px solid #8c8175 !important; }
+
+.hud-zone-name,
+.settings-header-copy h1,
+.companion-page .zone-hero-copy h3,
+.timer-main-readout strong,
+.summary-result-main strong {
+  color: #e8e0d4 !important;
+  text-shadow: none !important;
+  letter-spacing: -0.03em !important;
+}
+
+.hud-block h2,
+.eyebrow,
+.hud-zone-kicker,
+.kicker,
+.summary-section-heading,
+.companion-inline-title,
+.settings-header-copy .eyebrow {
+  color: #8c8175 !important;
+  letter-spacing: 0.14em !important;
+  text-transform: uppercase !important;
+  font-weight: 500 !important;
+  text-shadow: none !important;
+}
+
+.hud-block h2::after {
+  background: #4a4036 !important;
+  box-shadow: none !important;
+}
+
+.helper-text,
+.hud-footnote,
+.hud-zone-subtitle,
+.settings-intro,
+.settings-subtitle,
+.muted,
+.hud-meta,
+.section-list li,
+.checklist-item,
+.details-checklist li {
+  color: #e8e0d4 !important;
+}
+
+.helper-text,
+.hud-footnote,
+.hud-zone-subtitle,
+.settings-intro,
+.settings-subtitle,
+.muted,
+.hud-meta {
+  color: #8c8175 !important;
+}
+
+.checklist-item::before,
+.details-checklist li::before {
+  color: #b8864a !important;
+}
+
+a,
+.link {
+  color: #e8e0d4 !important;
+}
+
+button,
+.button-primary,
+.button-secondary,
+.ghost-button,
+.button-danger,
+.overlay-icon-button,
+.overlay-timer-control,
+.settings-select-button,
+.app-theme-choice button {
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  background-image: none !important;
+  text-shadow: none !important;
+}
+
+.button-primary,
+.theme-dark-fantasy .button-primary,
+.companion-tab-row .button-primary,
+.companion-route-toolbar .button-primary {
+  background: #2b241b !important;
+  border: 1px solid #b8864a !important;
+  color: #d4a574 !important;
+}
+
+.button-primary:hover,
+.theme-dark-fantasy .button-primary:hover {
+  background: #161412 !important;
+  border-color: #d4a574 !important;
+  color: #d4a574 !important;
+}
+
+.button-secondary,
+.ghost-button,
+.theme-dark-fantasy .button-secondary,
+.theme-dark-fantasy .ghost-button,
+.overlay-icon-button,
+.overlay-timer-control {
+  background: #161412 !important;
+  border: 1px solid #4a4036 !important;
+  color: #e8e0d4 !important;
+}
+
+.button-secondary:hover,
+.ghost-button:hover,
+.overlay-icon-button:hover,
+.overlay-timer-control:hover {
+  background: #2a2622 !important;
+  border-color: #b8864a !important;
+  color: #e8e0d4 !important;
+}
+
+.button-danger,
+.theme-dark-fantasy .button-danger,
+.summary-history-actions .button-danger {
+  background: transparent !important;
+  border: 1px solid #8b3a3a !important;
+  color: #c9746a !important;
+}
+
+body.poe-closed .overlay-page .overlay-quick-actions > .overlay-timer-control-start {
+  background: #5c2a2a !important;
+  border-color: #8b3a3a !important;
+  color: #e8e0d4 !important;
+  box-shadow: none !important;
+}
+
+input,
+select,
+textarea,
+.search {
+  background: #161412 !important;
+  color: #e8e0d4 !important;
+  border: 1px solid #4a4036 !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+}
+
+select option {
+  background: #211e1a !important;
+  color: #e8e0d4 !important;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+.overlay-icon-button:focus-visible {
+  outline: 1px solid #d4a574 !important; outline-offset: 2px !important;
+}
+
+.delta-good,
+.up,
+.tag.conf-high,
+.tag.risk-low {
+  color: #86ae97 !important;
+}
+
+.delta-bad,
+.down,
+.warning-inline,
+.tag.risk-high {
+  color: #c9746a !important;
+}
+
+.tag.conf-medium,
+.tag.risk-medium {
+  color: #b8864a !important;
+}
+.adv-warn { color: #c9746a !important; }
+
+.route-overview-card.status-current,
+.bonus-row.is-pending {
+  box-shadow: none !important;
+}
+
+* {
+  scrollbar-color: #4a4036 transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #4a4036 !important;
+  border-radius: 2px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   0.8.7 Pixel pass. The rules above styled the tool windows, toasts,
+   badges and most of Settings; the HUD frame, the detailed panel, Info,
+   Community, Report, Update, Close and Support still carried the old gold and
+   purple gradients, often through !important rules in the bundled CSS.
+   Important rules inside a cascade layer beat every unlayered important rule,
+   so this layer wins regardless of the bundle's specificity. It therefore also
+   restates the meaning colours: brass, verdigris, blood.
+   --------------------------------------------------------------------------- */
+@layer pixel087 {
+  /* flat everywhere: no gradients, glows, inner highlights or text shadows */
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page),
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) :where(*:not(.act-atlas-canvas, .interlude-parchment)),
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) *::before,
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) *::after {
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) :where(*:not(img, .poe-tool-btn)),
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) *::before,
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) *::after {
+    border-color: #4a4036 !important;
+    border-radius: 2px !important;
+  }
+  /* text: white, quiet grey for secondary; no warm gold */
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) :where(h1, h2, h3, h4, p, span, strong, b, em, small, dd, dt, li, code, label, summary, td, th, svg, path, circle, rect, div, article, section, aside, header, footer, nav, ul, ol) {
+    color: inherit !important;
+  }
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) { color: #e8e0d4 !important; }
+  :where(.settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page)::before,
+  :where(.settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page)::after { display: none !important; }
+
+  /* frames and cards */
+  .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page {
+    background: #161412 !important; border: 1px solid #4a4036 !important; border-radius: 2px !important;
+  }
+  .overlay-shell, .overlay-timer-only-card, .overlay-collapsed-shell { background: #211e1a !important; border: 1px solid #4a4036 !important; border-radius: 2px !important; }
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page) :is(section, header, aside, details, article, .settings-card, .settings-subsection, .value-box, .info-cell, .hotkey-field, .toggle-card, .update-inline-message, .companion-utility-popover, .settings-overlay-preview, .settings-overlay-preview-stage, .companion-tab-body) {
+    background-color: #211e1a !important; border-radius: 2px !important;
+  }
+  :where(.settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page) :is(section, article, details) :is(section, article, details, .value-box, .info-cell, .toggle-card, .hotkey-field, .settings-subsection) {
+    background-color: #161412 !important;
+  }
+
+  /* labels */
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) :is(h2, h3, dt, small, .eyebrow, .kicker, .hud-zone-kicker, .settings-section-title, .settings-sidebar-group-title, .settings-task-group-title, .settings-subtitle, .summary-section-heading, .companion-inline-title, .helper-text, .hud-footnote, .hud-zone-subtitle, .settings-intro, .muted, .hud-meta, .overlay-onboarding-move-hint) {
+    color: #8c8175 !important;
+  }
+  :where(.settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page) :is(h2, h3, .eyebrow, .settings-section-title, .settings-sidebar-group-title, .settings-task-group-title) {
+    text-transform: uppercase !important; letter-spacing: 0.14em !important; font-weight: 500 !important;
+  }
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page) :is(h1, .hud-zone-name, .overlay-onboarding-title, .timer-main-readout strong, .summary-result-main strong) { color: #e8e0d4 !important; }
+  .hud-block h2::after, .settings-section-title::after, .settings-subtitle::after, h3.settings-subtitle::after { background-color: #4a4036 !important; }
+
+  /* meaning colours from the first pass, restated */
+  .checklist-section, .speedrun-section { border-left: 1px solid #b8864a !important; }
+  .zone-bonuses-section { border-left: 1px solid #4a6b5a !important; }
+  .league-reward-section { border-left: 1px solid #b8864a !important; }
+  .hud-next-block, .info-section { border-left: 1px solid #8c8175 !important; }
+  .skip-section { border-left: 1px solid #8c8175 !important; }
+  .checklist-item::before, .details-checklist li::before { color: #b8864a !important; }
+  a, .link, .hud-next-zone { color: #e8e0d4 !important; }
+  .delta-good, .up, .tag.conf-high, .tag.risk-low, .is-success, .settings-status-pill.is-success { color: #86ae97 !important; }
+  .delta-bad, .down, .warning-inline, .tag.risk-high, .is-error, .is-danger { color: #c9746a !important; }
+  .tag.conf-medium, .tag.risk-medium { color: #b8864a !important; }
+  .adv-warn, .is-warning { color: #c9746a !important; }
+  .update-inline-message.is-success, .settings-status-pill.is-success { border-color: #4a6b5a !important; }
+  .companion-page .route-overview-card.status-current { border-color: #b8864a !important; }
+  .companion-page .route-overview-card.status-missed { border-color: #8b3a3a !important; }
+
+  /* buttons and fields */
+  .button-primary, .overlay-timer-control-primary, .overlay-onboarding-card .button-primary, .companion-tab-row .button-primary, .companion-route-toolbar .button-primary {
+    background: #2b241b !important; border: 1px solid #b8864a !important; color: #d4a574 !important;
+  }
+  .button-primary:hover, .overlay-timer-control-primary:hover { background: #161412 !important; border-color: #d4a574 !important; }
+  .button-primary *, .overlay-timer-control-primary * { color: #d4a574 !important; }
+  .button-danger { background: transparent !important; border: 1px solid #8b3a3a !important; color: #c9746a !important; }
+  body.poe-closed .overlay-page .overlay-quick-actions > .overlay-timer-control-start { background: #5c2a2a !important; border-color: #8b3a3a !important; color: #e8e0d4 !important; }
+  .button-secondary, .ghost-button, .overlay-icon-button, .overlay-timer-control, .settings-select-button, .companion-sidebar-link, .companion-header-icon, select, input, textarea {
+    background-color: #161412 !important; color: #e8e0d4 !important;
+  }
+  :is(.button-secondary, .ghost-button, .overlay-icon-button, .overlay-timer-control, .settings-select-button, .companion-sidebar-link, .companion-header-icon, .settings-quick-link, select):hover { border-color: #b8864a !important; background-color: #2a2622 !important; }
+  .settings-quick-link, .companion-sidebar-link { color: #e8e0d4 !important; }
+  .settings-quick-link.is-active, .companion-sidebar-link.is-active, .settings-overlay-preview button.is-active { border-color: #d4a574 !important; box-shadow: inset 1px 0 0 #d4a574 !important; color: #d4a574 !important; }
+  .hud-zone-act-pill, .settings-status-pill { background: #161412 !important; border: 1px solid #4a4036 !important; color: #e8e0d4 !important; }
+  .settings-select-chevron { background: transparent !important; color: #8c8175 !important; }
+  .overlay-language-toggle, .companion-theme-toggle, .overlay-quick-actions { background: #161412 !important; border: 1px solid #4a4036 !important; }
+  .overlay-language-toggle-indicator, .companion-theme-toggle-indicator { background: #2b241b !important; border: 1px solid #b8864a !important; border-radius: 1px !important; }
+  .overlay-language-option.is-active, .companion-theme-option.is-active { color: #d4a574 !important; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 1px solid #d4a574 !important; outline-offset: 2px !important; }
+  /* checkbox toggles: track + thumb without the old gradients */
+  .settings-page input[type="checkbox"] { background-color: #161412 !important; border: 1px solid #4a4036 !important; }
+  .settings-page input[type="checkbox"]::before { background-color: #8c8175 !important; border-radius: 0 !important; }
+  .settings-page input[type="checkbox"]:checked { background-color: #2b241b !important; border-color: #b8864a !important; }
+  .settings-page input[type="checkbox"]:checked::before { background-color: #d4a574 !important; }
+  .resize-grip, .settings-window-resize-handle--se::after { background: none !important; border-right: 1px solid #34302a !important; border-bottom: 1px solid #34302a !important; border-radius: 0 0 2px 0 !important; }
+  /* small coloured dots/bars the bundle used as status markers keep their meaning, flat */
+  .zone-command-panel::before { background-color: #8c8175 !important; }
+  .zone-command-panel.zone-command-bonuses::before { background-color: #4a6b5a !important; }
+  .zone-task-card.zone-task-primary::before { background-color: #b8864a !important; }
+  .zone-health-row.is-warning { background-color: #261b18 !important; box-shadow: inset 1px 0 0 #8b3a3a !important; }
+  .value-box, .value-box strong, .project-link-box, .info-cell strong { color: #e8e0d4 !important; }
+  .settings-overlay-preview button.is-active { color: #e8e0d4 !important; }
+  .companion-sidebar-toggle, .companion-sidebar-toggle * { color: #8c8175 !important; }
+  :where(.overlay-page, .companion-page) li::before { color: #8c8175 !important; }
+  .checklist-item::before, .details-checklist li::before { color: #b8864a !important; }
+  /* mono is for prices and timers only; prose cards go back to the UI sans */
+  .info-cell dd, .settings-page .value-box, .settings-page .settings-dev-grid dd, .report-message-textarea { font-family: var(--font-ui) !important; }
+  /* 1.0: square window clip (the bundle clipped frames to 20-24px rounds) and one text colour at the root */
+  .overlay-page, .settings-page:not(.companion-page) { clip-path: inset(0 round 2px) !important; border-radius: 2px !important; }
+  html, body, #root { color: #e8e0d4 !important; }
+  /* no ambient glows, shimmers, pulses or click bursts: only the opacity fade on idle/hover moves */
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page),
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) *,
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) *::before,
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) *::after {
+    animation: none !important;
+  }
+  /* cool-grey text the bundle set on controls and fields becomes bone */
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page) :where(button, .settings-field, .select-field, .slider-field, .settings-select, .app-theme-choice, .route-overview-header span) {
+    color: #e8e0d4 !important;
+  }
+  .companion-sidebar-heading { color: #8c8175 !important; }
+  .poe-tool-row > .poe-tool-btn { border-color: #4a4036 !important; }
+  .poe-tool-row > .poe-tool-btn:hover { border-color: #b8864a !important; }
+  .companion-page .bonus-row.is-pending, .companion-page .zone-bonus-details-list .bonus-line:not(.is-done) { border-color: #5c2a2a !important; }
+  /* interactive act map: the atlas/parchment art stays; the chrome around it, node rings and legend use the palette */
+  .companion-log-pill.tone-warning > span, .companion-log-pill.tone-error > span { background-color: #8b3a3a !important; }
+  .companion-log-pill.tone-success > span, .companion-log-pill.tone-ok > span { background-color: #4a6b5a !important; }
+  .route-progress-track { background-color: #161412 !important; }
+  .route-progress-endpoints, .act-atlas-legend, .act-atlas-info-foot, .act-atlas-info-section > h4 { color: #8c8175 !important; }
+  .act-atlas-info, .act-atlas-info :where(header, div, span, ul, li, strong, p) { color: #e8e0d4 !important; }
+  .act-atlas-info { background-color: #211e1a !important; }
+  .act-atlas-info-section { background-color: #161412 !important; }
+  .act-atlas-info-section.is-important { border-left: 1px solid #8b3a3a !important; }
+  .act-atlas-info-section.is-skip { border-left: 1px solid #8c8175 !important; }
+  .act-atlas-next-box { background-color: #2b241b !important; border: 1px solid #b8864a !important; }
+  .act-atlas-next-box, .act-atlas-next-box * { color: #d4a574 !important; }
+  .act-atlas-location-strip > span, .act-atlas-bonus { background-color: #161412 !important; }
+  .act-atlas-legend i.is-live { background-color: #4a6b5a !important; }
+  .route-card-bonus-marker { background-color: #b8864a !important; }
+  .act-atlas-legend i.is-next { background-color: #b8864a !important; }
+  .act-atlas-legend i.is-regular { background-color: #8c8175 !important; }
+  .act-atlas-node .act-atlas-node-ring { border-color: #4a4036 !important; outline: 1px solid #161412 !important; }
+  .act-atlas-node.is-selected .act-atlas-node-ring { border-color: #e8e0d4 !important; }
+  .act-atlas-node.is-next .act-atlas-node-ring { border-color: #d4a574 !important; }
+  .act-atlas-node.is-live .act-atlas-node-ring { border-color: #86ae97 !important; }
+  .act-atlas-node.is-live .act-atlas-node-caption, .act-atlas-node.is-next .act-atlas-node-caption { color: #d4a574 !important; border-color: #b8864a !important; }
+  /* zone cards and HUD bullets: small markers in brass / verdigris / blood instead of bright gold and green */
+  :where(.overlay-page, .companion-page) :is(.checklist-item, .bonus-line, .section-list > li)::before { background-color: #b8864a !important; }
+  .companion-page :is(li.is-pending, li.is-bonus) { background-color: rgba(74,107,90, 0.14) !important; border-color: #4a6b5a !important; }
+  .companion-page li.is-bonus > span { background-color: #4a6b5a !important; }
+  .companion-page .zone-section-heading > span { background-color: #b8864a !important; }
+  .companion-page .zone-task-card::before { background-color: #b8864a !important; }
+  .companion-page .zone-task-card.zone-bonuses-card::before { background-color: #4a6b5a !important; }
+  .companion-page .zone-task-card.zone-important-card::before { background-color: #8b3a3a !important; }
+  .companion-page .zone-task-card.skip-section::before { background-color: #8c8175 !important; }
+  /* progress fills were gradients (removed above): flat brass on a base-coloured track */
+  .route-progress-track > span, .zone-run-progress-track > span, .update-progress-track span, .overlay-setup-progress span.is-active, [role="progressbar"] > span {
+    background-color: #b8864a !important;
+  }
+  .zone-run-progress-track, .update-progress-track { background-color: #161412 !important; border: 1px solid #4a4036 !important; }
+  /* companion tabs: bonus markers, accent metrics, timeline rules */
+  .companion-page .run-metric-card.is-accent strong { color: #d4a574 !important; }
+  .companion-page .bonus-status-marker { background-color: #161412 !important; border: 1px solid #4a4036 !important; color: #8c8175 !important; }
+  .companion-page .bonus-row.is-pending .bonus-status-marker { border-color: #b8864a !important; color: #d4a574 !important; }
+  .companion-page .bonus-row.is-done .bonus-status-marker, .companion-page .bonus-row.is-collected .bonus-status-marker { background-color: #4a6b5a !important; border-color: #4a6b5a !important; color: #e8e0d4 !important; }
+  .companion-page .power-spike-timeline-card::before { background-color: #8c8175 !important; }
+  /* fonts: Source Sans 3 for every UI string; IBM Plex Mono for prices and timers only */
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page),
+  :where(.overlay-page, .settings-page, .companion-page, .info-page, .report-page, .community-page, .update-page, .close-confirm-page, .support-page) :where(*:not(svg, path)) {
+    font-family: "Source Sans 3", "IBM Plex Sans", sans-serif !important;
+  }
+  :is(.price, .pick-price, .toast-price, .timer-main-readout strong, .overlay-timer-readout, .overlay-timer-value, .hud-timer-value, .timer-only-readout, .summary-result-main strong, .timer-readout, .companion-timer-value) {
+    font-family: "IBM Plex Mono", ui-monospace, Consolas, monospace !important; font-variant-numeric: tabular-nums !important;
+  }
+}
+
+/* HUD tool row: flat discs with brass line glyphs; a 1px brass ring on hover */
+.poe-tool-row > .poe-tool-btn:hover { box-shadow: none !important; outline: 1px solid #b8864a !important; outline-offset: 0 !important; }
+
+/* Prices and timers read as numbers: mono, tabular. Everything else stays sans. */
+.price, .pick-price, .adv-top .price, .toast-price, .poe-rate-tip b,
+.timer-main-readout strong, .overlay-timer-readout, .overlay-timer-value, .hud-timer-value, .timer-only-readout,
+.summary-result-main strong {
+  font-family: "IBM Plex Mono", ui-monospace, Consolas, monospace !important;
+  font-variant-numeric: tabular-nums !important;
+  font-weight: 500 !important;
+}

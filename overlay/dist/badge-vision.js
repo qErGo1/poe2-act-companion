@@ -337,14 +337,30 @@
     }
     return m;
   }
-  // Item art (any w x h cells) drawn over its whole footprint.
+  // Item art (any w x h cells) drawn over its whole footprint. opts.artW/artH (in cells) place art that
+  // is smaller than the footprint centred at native scale (Quarterstaves: 1x4 art in a 2x4 slot).
   function itemRefFeatures(icon, cw, ch, opts) {
     const fill = (opts && opts.fill) || 0.98;
     const out = { cw, ch };
+    const aw = (opts && opts.artW) || cw, ah = (opts && opts.artH) || ch;
+    const fw = icon.width * cw / aw, fh = icon.height * ch / ah;
+    const ox = (fw - icon.width) / 2, oy = (fh - icon.height) / 2;
     for (const n of [ITEM_COARSE, ITEM_FINE]) {
-      const padX = (1 / fill - 1) / 2 * icon.width, padY = (1 / fill - 1) / 2 * icon.height;
-      out[n] = resampleWH(icon, -padX, -padY, icon.width / fill, icon.height / fill, n * cw, n * ch, NAVY);
+      const padX = (1 / fill - 1) / 2 * fw, padY = (1 / fill - 1) / 2 * fh;
+      out[n] = resampleWH(icon, -ox - padX, -oy - padY, fw / fill, fh / fill, n * cw, n * ch, NAVY);
     }
+    return out;
+  }
+  // Footprints to try for an icon of W x H px whose trade data says w x h cells. Icons are 47 px per
+  // cell; when the art is smaller than the footprint (some quarterstaves, wands, foci), the game centres
+  // it, so we try the stated footprint with centred art and the art's own footprint.
+  function artFootprints(W, H, w, h) {
+    const aw = Math.max(1, Math.round(W / 47)), ah = Math.max(1, Math.round(H / 47));
+    w = w || aw; h = h || ah;
+    if (Math.abs(W / H - w / h) <= 0.12) return [{ cw: w, ch: h }];
+    const out = [];
+    if (aw <= w && ah <= h) out.push({ cw: w, ch: h, artW: aw, artH: ah });
+    if (aw <= 4 && ah <= 4) out.push({ cw: aw, ch: ah });
     return out;
   }
   function matchItem(img, box, refs, cw, ch, opts) {
@@ -358,43 +374,106 @@
     for (const [dx, dy] of SHIFTS) shifted.push(resampleWH(img, box.x + dx * step, box.y + dy * step, box.w, box.h, fNW, fNH, NAVY));
     return rank(coarse, shifted, (r) => r.f[ITEM_FINE], fm);
   }
-  // Group gear cells (missing separators) into rectangular footprints of 2+ cells.
-  function gridItems(img, g, cells) {
-    const idx = (r, c) => r * g.cols + c;
-    const parent = new Int32Array(g.rows * g.cols).map((_, i) => i);
-    const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
-    const join = (a, b) => { const x = find(a), y = find(b); if (x !== y) parent[Math.max(x, y)] = Math.min(x, y); };
-    const inked = new Set();
-    // A real grid line shows as a ridge along most of a stretch; item art crossing the spot of a
-    // hidden line gives scattered ridges (about 0.2-0.6), so footprints join below JOIN_SEP.
-    const JOIN_SEP = 0.72;
-    const joined = new Set();
-    for (const c of cells) {
-      if (!c.weak) inked.add(idx(c.row, c.col));
-      if (!c.sep) continue;
-      const me = idx(c.row, c.col);
-      if (c.sep[0] < JOIN_SEP) { join(me, idx(c.row, c.col - 1)); joined.add(me); }
-      if (c.sep[1] < JOIN_SEP) { join(me, idx(c.row, c.col + 1)); joined.add(me); }
-      if (c.sep[2] < JOIN_SEP) { join(me, idx(c.row - 1, c.col)); joined.add(me); }
-      if (c.sep[3] < JOIN_SEP) { join(me, idx(c.row + 1, c.col)); joined.add(me); }
-    }
-    const comps = new Map();
-    for (const i of joined) comps.set(find(i), true);
-    const out = [];
-    for (const root of comps.keys()) {
-      let r0 = Infinity, r1 = -1, c0 = Infinity, c1 = -1, n = 0, ink = 0;
-      for (let i = 0; i < parent.length; i++) {
-        if (find(i) !== root) continue;
-        const r = Math.floor(i / g.cols), c = i % g.cols;
-        n++; if (inked.has(i)) ink++;
-        if (r < r0) r0 = r; if (r > r1) r1 = r; if (c < c0) c0 = c; if (c > c1) c1 = c;
+  // ---- Multi-cell footprints ----
+  // PoE 2 draws the grid lines through multi-cell items as well; they only vanish under opaque art.
+  // So a footprint cannot be read from missing lines (0.8.6 assumed that, and only items with dense
+  // art such as belts were found). Instead every rectangle of a known unique size over occupied slots
+  // is a candidate, pruned by art that runs across its outer edge, matched, and the best
+  // non-overlapping matches win.
+  // Items the character cannot use sit on dark red instead of navy.
+  function isRedBg(r, g, b) { return r >= 18 && r <= 90 && g <= 16 && b <= 16 && r - g >= 14; }
+  function isArt(r, g, b) { return r + g + b > 90 && !isNavy(r, g, b); }
+  // Per-slot state of a fitted grid: occupied slots are navy or red or carry art; empty ones are near black.
+  function slotMap(img, g) {
+    const S = g.cell, W = img.width, d = img.data, out = new Array(g.cols * g.rows);
+    const step = Math.max(2, Math.round(S / 18));
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
+      const x0 = g.x + c * S + S * 0.14, y0 = g.y + r * S + S * 0.14, x1 = g.x + (c + 1) * S - S * 0.14, y1 = g.y + (r + 1) * S - S * 0.14;
+      // Dark art is neither navy nor bright, so a slot counts as empty only when it is mostly plain black.
+      let t = 0, black = 0, red = 0, art = 0;
+      for (let y = Math.max(0, Math.round(y0)); y < Math.min(img.height, y1); y += step) for (let x = Math.max(0, Math.round(x0)); x < Math.min(W, x1); x += step) {
+        const p = (y * W + x) * 4, R = d[p], G = d[p + 1], B = d[p + 2]; t++;
+        if (isNavy(R, G, B)) continue;
+        if (isRedBg(R, G, B)) red++; else if (R + G + B > 90) art++; else if (R + G + B <= 24 && B < 16) black++;
       }
-      const cw = c1 - c0 + 1, ch = r1 - r0 + 1;
-      if (n !== cw * ch || n < 2 || cw > 4 || ch > 4 || ink < n / 2) continue;
-      out.push({ col: c0, row: r0, cw, ch, x: Math.round(g.x + c0 * g.cell), y: Math.round(g.y + r0 * g.cell), w: Math.round(cw * g.cell), h: Math.round(ch * g.cell) });
+      out[r * g.cols + c] = { occ: t > 0 && black / t < 0.5, ink: t ? art / t : 0, red: t ? red / t : 0 };
     }
     return out;
   }
+  // Share of a seam where art continues across it (art 3 px on both sides of the line).
+  function crossing(img, vertical, pos, a, b) {
+    const W = img.width, H = img.height, d = img.data; let n = 0, t = 0;
+    const p0 = Math.round(pos);
+    for (let k = Math.round(a); k < Math.round(b); k += 2) {
+      const xa = vertical ? p0 - 3 : k, ya = vertical ? k : p0 - 3, xb = vertical ? p0 + 3 : k, yb = vertical ? k : p0 + 3;
+      if (xa < 0 || ya < 0 || xb >= W || yb >= H) continue;
+      t++;
+      const pa = (ya * W + xa) * 4, pb = (yb * W + xb) * 4;
+      if (isArt(d[pa], d[pa + 1], d[pa + 2]) && isArt(d[pb], d[pb + 1], d[pb + 2])) n++;
+    }
+    return t ? n / t : 0;
+  }
+  const EDGE_CROSS_MAX = 0.2;
+  function footprintCandidates(img, g, slots, claimed, sizes) {
+    const S = g.cell, out = [];
+    const cut = new Map();
+    // seam crossing between (c,r) and its right / lower neighbour, cached per seam
+    const seam = (vertical, c, r) => {
+      const k = (vertical ? "v" : "h") + c + "," + r;
+      let v = cut.get(k);
+      if (v == null) {
+        v = vertical ? crossing(img, true, g.x + (c + 1) * S, g.y + r * S + S * 0.06, g.y + (r + 1) * S - S * 0.06)
+          : crossing(img, false, g.y + (r + 1) * S, g.x + c * S + S * 0.06, g.x + (c + 1) * S - S * 0.06);
+        cut.set(k, v);
+      }
+      return v;
+    };
+    for (const key of sizes) {
+      const [cw, ch] = key.split("x").map(Number);
+      for (let r0 = 0; r0 + ch <= g.rows; r0++) for (let c0 = 0; c0 + cw <= g.cols; c0++) {
+        let ok = true, ink = 0, maxInk = 0;
+        for (let j = 0; j < ch && ok; j++) for (let i = 0; i < cw; i++) {
+          const ix = (r0 + j) * g.cols + c0 + i, s = slots[ix];
+          if (!s.occ || claimed.has(ix)) { ok = false; break; }
+          ink += s.ink; if (s.ink > maxInk) maxInk = s.ink;
+        }
+        if (!ok || maxInk < 0.1 || ink / (cw * ch) < 0.03) continue;
+        let edge = 0;
+        for (let j = 0; j < ch && edge <= EDGE_CROSS_MAX; j++) {
+          if (c0 > 0) edge = Math.max(edge, seam(true, c0 - 1, r0 + j));
+          if (c0 + cw < g.cols) edge = Math.max(edge, seam(true, c0 + cw - 1, r0 + j));
+        }
+        for (let i = 0; i < cw && edge <= EDGE_CROSS_MAX; i++) {
+          if (r0 > 0) edge = Math.max(edge, seam(false, c0 + i, r0 - 1));
+          if (r0 + ch < g.rows) edge = Math.max(edge, seam(false, c0 + i, r0 + ch - 1));
+        }
+        if (edge > EDGE_CROSS_MAX) continue;
+        out.push({ col: c0, row: r0, cw, ch, x: Math.round(g.x + c0 * S), y: Math.round(g.y + r0 * S), w: Math.round(cw * S), h: Math.round(ch * S) });
+      }
+    }
+    return out;
+  }
+  // Unusable items: their dark red slot colour would count as art. Matching runs on a copy where the
+  // red background is turned back to navy. Returns { img, box } (the input when nothing is red).
+  function navyBackground(img, box, pad) {
+    const W = img.width, H = img.height, d = img.data;
+    let red = 0, navy = 0, t = 0;
+    for (let y = Math.max(0, box.y); y < Math.min(H, box.y + box.h); y += 3) for (let x = Math.max(0, box.x); x < Math.min(W, box.x + box.w); x += 3) {
+      const p = (y * W + x) * 4; t++;
+      if (isRedBg(d[p], d[p + 1], d[p + 2])) red++; else if (isNavy(d[p], d[p + 1], d[p + 2])) navy++;
+    }
+    if (!t || red < t * 0.04 || red <= navy) return { img, box };
+    const x0 = Math.max(0, box.x - pad), y0 = Math.max(0, box.y - pad), x1 = Math.min(W, box.x + box.w + pad), y1 = Math.min(H, box.y + box.h + pad);
+    const w = x1 - x0, h = y1 - y0, out = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      const s = ((y + y0) * W + x0) * 4;
+      out.set(d.subarray(s, s + w * 4), y * w * 4);
+    }
+    for (let i = 0; i < out.length; i += 4) if (isRedBg(out[i], out[i + 1], out[i + 2])) { out[i] = NAVY[0]; out[i + 1] = NAVY[1]; out[i + 2] = NAVY[2]; }
+    return { img: { width: w, height: h, data: out }, box: { ...box, x: box.x - x0, y: box.y - y0 } };
+  }
+  // A footprint match is trusted like a unique: a clear win. Base art claims the slots without a badge.
+  function acceptItem(m) { return Boolean(m && m.ref && m.d <= 18 && m.margin >= 6); }
   // Split refs once per ref list: 1x1 refs (currency, 1x1 uniques and bases) and footprints by size.
   function prepareRefs(refs, st) {
     if (st.refsFor === refs) return;
@@ -610,41 +689,59 @@
       return hit;
     };
     for (const f of found) {
-      let boxes = f.slots;
-      let items = [];
+      let boxes = f.slots, slots = null;
       if (!boxes) {
-        const all = gridCells(f.img, st.bySize.size ? { ...f.g, minInk: 0.02 } : f.g);
+        const all = gridCells(f.img, f.g);
         boxes = all.filter((c) => !c.big && !c.weak);
-        if (st.bySize.size) items = gridItems(f.img, f.g, all);
+        if (st.bySize.size) slots = slotMap(f.img, f.g);
       }
+      const claimed = new Set(), ones = [];
       for (const b of boxes) {
         const key = (b.x + f.rx) + "," + (b.y + f.ry) + "," + b.w;
         const sig = b.w + ":" + cellSignature(f.img, b);
         const hit = lookup(key, sig, () => {
-          const m = matchCell(f.img, b, st.one);
+          const n = navyBackground(f.img, b, Math.ceil(b.w * 0.1));
+          const m = matchCell(n.img, n.box, st.one);
           const tier = readTier(f.img, b);
           const ref = accept(m, f.strict) ? resolveTier(m.ref, tier, st.byGroup) : null;
           return { ref, tier, d: m ? m.d : Infinity, margin: m ? m.margin : 0 };
         });
-        if (hit && hit.ref) cells.push({ x: b.x + f.rx, y: b.y + f.ry, w: b.w, h: b.h, ref: hit.ref, tier: hit.tier, d: hit.d, margin: hit.margin, region: f.region || "inventory" });
+        if (hit && hit.ref) {
+          if (b.col != null) claimed.add(b.row * f.g.cols + b.col);
+          ones.push({ x: b.x + f.rx, y: b.y + f.ry, w: b.w, h: b.h, ref: hit.ref, tier: hit.tier, d: hit.d, margin: hit.margin, region: f.region || "inventory" });
+        }
       }
-      for (const it of items) {
+      for (const c of ones) cells.push(c);
+      if (!slots) continue;
+      const picks = [];
+      for (const it of footprintCandidates(f.img, f.g, slots, claimed, [...st.bySize.keys()])) {
         const list = st.bySize.get(it.cw + "x" + it.ch);
-        if (!list || !list.length) continue;
         const key = "i" + (it.x + f.rx) + "," + (it.y + f.ry) + "," + it.w + "," + it.h;
         const sig = it.cw + "x" + it.ch + ":" + it.w + ":" + cellSignature(f.img, it);
         const hit = lookup(key, sig, () => {
-          const m = matchItem(f.img, it, list, it.cw, it.ch);
-          return { ref: accept(m, true) ? m.ref : null, tier: 0, d: m ? m.d : Infinity, margin: m ? m.margin : 0 };
+          const n = navyBackground(f.img, it, Math.ceil(f.g.cell * 0.1));
+          const m = matchItem(n.img, n.box, list, it.cw, it.ch);
+          return { ref: acceptItem(m) ? m.ref : null, tier: 0, d: m ? m.d : Infinity, margin: m ? m.margin : 0 };
         });
-        if (hit && hit.ref) cells.push({ x: it.x + f.rx, y: it.y + f.ry, w: it.w, h: it.h, ref: hit.ref, tier: 0, d: hit.d, margin: hit.margin, region: f.region || "inventory", item: true });
+        if (hit && hit.ref) picks.push({ it, hit });
+      }
+      // Best matches first; on a tie the bigger footprint (a 2x4 bow beats a 2x2 piece of it).
+      picks.sort((a, b) => a.hit.d - b.hit.d || b.it.cw * b.it.ch - a.it.cw * a.it.ch);
+      const taken = new Set();
+      for (const { it, hit } of picks) {
+        const ix = [];
+        for (let j = 0; j < it.ch; j++) for (let i = 0; i < it.cw; i++) ix.push((it.row + j) * f.g.cols + it.col + i);
+        if (ix.some((k) => taken.has(k))) continue;
+        for (const k of ix) taken.add(k);
+        if (hit.ref.kind === "base") continue;
+        cells.push({ x: it.x + f.rx, y: it.y + f.ry, w: it.w, h: it.h, ref: hit.ref, tier: 0, d: hit.d, margin: hit.margin, region: f.region || "inventory", item: true });
       }
     }
     for (const k of [...st.cache.keys()]) if (!seen.has(k)) st.cache.delete(k);
     return { panels, cells, pending };
   }
 
-  const api = { headerRect, patchSig, patchDiff, accept, chromaDist, itemRefFeatures, matchItem, gridItems, prepareRefs, probeRect, probeInventory, resampleWH, captureRects, panelGeometry, analyzeFrame, groupRefs, resolveTier, cellSignature, readTier, _mask28: MASKS[FINE], resample, refFeatures, cellFeatures, matchCell, dist, isNavy, findSlots, gridScore, refineGrid, gridCells, navyFraction };
+  const api = { slotMap, footprintCandidates, navyBackground, acceptItem, artFootprints, crossing, headerRect, patchSig, patchDiff, accept, chromaDist, itemRefFeatures, matchItem, prepareRefs, probeRect, probeInventory, resampleWH, captureRects, panelGeometry, analyzeFrame, groupRefs, resolveTier, cellSignature, readTier, _mask28: MASKS[FINE], resample, refFeatures, cellFeatures, matchCell, dist, isNavy, findSlots, gridScore, refineGrid, gridCells, navyFraction };
   root.poeBadgeVision = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

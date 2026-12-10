@@ -28,8 +28,12 @@
       const px = r.rgba;
       const icon = { width: r.width, height: r.height, data: new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength) };
       const cw = r.cw || 1, ch = r.ch || 1;
-      const f = cw > 1 || ch > 1 ? V.itemRefFeatures(icon, cw, ch) : V.refFeatures(icon, { fill: 0.96 });
-      out.push({ id: r.id, name: r.name, group: r.group, kind: r.kind || "cur", cw, ch, f });
+      // Unique art smaller than its slot is tried centred in the slot and at its own size.
+      const fps = r.kind === "unique" ? V.artFootprints(r.width, r.height, cw, ch) : [{ cw, ch }];
+      for (const fp of fps) {
+        const f = fp.cw > 1 || fp.ch > 1 ? V.itemRefFeatures(icon, fp.cw, fp.ch, fp) : V.refFeatures(icon, { fill: 0.96 });
+        out.push({ id: r.id, name: r.name, group: r.group, kind: r.kind || "cur", cw: fp.cw, ch: fp.ch, f });
+      }
       if (r.kind !== "base") prices.set(r.id, { divine: r.divine, approx: Boolean(r.approx), more: Boolean(r.more) });
     }
     return out;

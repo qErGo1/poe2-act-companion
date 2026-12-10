@@ -14,6 +14,7 @@ const TYPES = ["Currency", "Fragments", "Essences", "Runes", "SoulCores", "Uncut
 const STAPLES = ["chaos orb", "divine orb", "exalted orb", "orb of annulment", "orb of alchemy", "regal orb"];
 
 document.getElementById("title").textContent = TITLES[tool] || "Tool";
+document.body.dataset.tool = tool;
 document.getElementById("x").addEventListener("click", () => {
   if (typeof api.closeTool === "function") api.closeTool(tool);
 });
