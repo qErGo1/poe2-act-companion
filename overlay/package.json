@@ -1,6 +1,6 @@
 {
   "name": "poe2-act-companion-overlay",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Safe desktop overlay helper for Path of Exile 2 campaign routing.",
   "main": "dist-electron/main/main.js",
   "dependencies": {

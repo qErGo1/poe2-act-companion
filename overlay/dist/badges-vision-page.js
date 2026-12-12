@@ -22,6 +22,26 @@
 
   function fail(message) { api.send("badges:error", String(message && message.message ? message.message : message)); }
 
+  // WebP icons (poe.ninja, Conquerors of Wraeclast on) arrive as bytes: decode them here, in the renderer.
+  async function decodeWebp(bytes) {
+    const bmp = await createImageBitmap(new Blob([bytes], { type: "image/webp" }));
+    const canvas = new OffscreenCanvas(bmp.width, bmp.height);
+    const g = canvas.getContext("2d", { willReadFrequently: true });
+    g.drawImage(bmp, 0, 0);
+    const data = g.getImageData(0, 0, bmp.width, bmp.height);
+    const out = { width: bmp.width, height: bmp.height, rgba: new Uint8Array(data.data.buffer) };
+    bmp.close();
+    return out;
+  }
+  async function decodeRefs(list) {
+    const out = [];
+    for (const r of list) {
+      if (!r.webp) { out.push(r); continue; }
+      try { out.push({ ...r, ...(await decodeWebp(r.webp)), webp: null }); } catch { /* skip an icon that will not decode */ }
+    }
+    return out;
+  }
+
   function buildRefs(list) {
     const out = [];
     for (const r of list) {
@@ -315,12 +335,17 @@
     info = await api.invoke("badges:init");
     if (!info || !info.sourceId) return fail("No screen source");
     const data = await api.invoke("badges:refs", "cur");
-    if (!data || !data.refs || !data.refs.length) return fail("No price data");
+    if (data && data.refs) data.refs = await decodeRefs(data.refs);
+    if (!data || !data.refs || !data.refs.length) {
+      // Prices or icons not available yet (offline, new league still empty): try again in a minute.
+      setTimeout(() => start().catch(fail), 60000);
+      return fail("No price data (retrying)");
+    }
     rates = data.rates;
     refs = buildRefs(data.refs);
     // Uniques and base art load in the background; currency badges work meanwhile.
     api.invoke("badges:refs", "more").then((more) => {
-      if (more && more.refs && more.refs.length) refs = refs.concat(buildRefs(more.refs));
+      if (more && more.refs && more.refs.length) decodeRefs(more.refs).then((list) => { refs = refs.concat(buildRefs(list)); });
     }).catch(() => undefined);
     api.on("badges:prices", (update) => {
       if (!update) return;

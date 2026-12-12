@@ -767,24 +767,31 @@ function runRegisterIpc() {
         if (this.divineRateCache && now - this.divineRateCache.at < 10 * 60 * 1000) {
             return this.divineRateCache;
         }
-        let league = 'Forbidden Rites';
-        let chaosPerDivine = null;
-        let exaltedPerChaos = null;
+        let league = this.divineRateCache?.league ?? 'Conquerors of Wraeclast';
+        let chaosPerDivine = this.divineRateCache?.chaosPerDivine ?? null;
+        let exaltedPerChaos = this.divineRateCache?.exaltedPerChaos ?? null;
         try {
-            const list = await fetch('https://poe.ninja/poe2/api/economy/leagues', { headers: { Accept: 'application/json' } }).then((response) => response.json());
-            const found = (list || []).map((row) => row.name || '').find((name) => name && !/^(standard|hardcore)$/i.test(name) && !/^hc\b/i.test(name));
-            if (found)
-                league = found;
+            // Same detection and unit handling as the price badges: league from the badges' book (manual setting or
+            // auto-detected); poe.ninja prices are divine before Conquerors of Wraeclast and exalted since.
+            const state = await this.priceBadges?.publicState?.();
+            if (state?.league)
+                league = state.league;
+            else {
+                const index = await fetch('https://poe.ninja/poe2/api/data/index-state', { headers: { Accept: 'application/json' } }).then((response) => response.json());
+                const rows = (index?.economyLeagues || []).filter((row) => row && !row.hardcore && !row.isPrivate && !/^(standard|hardcore|early access)$/i.test(row.name) && !/^hc\b/i.test(row.name));
+                const found = (rows.find((row) => row.indexed) || rows[0])?.name;
+                if (found)
+                    league = found;
+            }
             const url = new URL('https://poe.ninja/poe2/api/economy/exchange/current/overview');
             url.searchParams.set('league', league);
             url.searchParams.set('type', 'Currency');
             const page = await fetch(url, { headers: { Accept: 'application/json' } }).then((response) => response.json());
-            const chaos = (page.lines || []).find((line) => line.id === 'chaos');
-            if (typeof chaos?.primaryValue === 'number' && chaos.primaryValue > 0)
-                chaosPerDivine = 1 / chaos.primaryValue;
-            const exalted = (page.lines || []).find((line) => line.id === 'exalted');
-            if (typeof exalted?.primaryValue === 'number' && exalted.primaryValue > 0 && chaos?.primaryValue > 0)
-                exaltedPerChaos = chaos.primaryValue / exalted.primaryValue;
+            const units = require('./services/ninja-units').currencyDivine(page);
+            if (units.chaos > 0)
+                chaosPerDivine = 1 / units.chaos;
+            if (units.exalted > 0 && units.chaos > 0)
+                exaltedPerChaos = units.chaos / units.exalted;
         }
         catch {
             /* keep the last value */

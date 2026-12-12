@@ -18,7 +18,7 @@ const KEEP_HOURS = 14 * 24;      // ring of 14 days on disk
 const GAP_MS = 400;              // pause between backfill requests
 const RETRY_MS = 10 * 60 * 1000; // feed not ready / offline
 const CHILD_TIMEOUT_MS = 90 * 1000;
-const DEFAULT_LEAGUE = "Forbidden Rites";
+const DEFAULT_LEAGUE = "Conquerors of Wraeclast";
 
 function userPath(...parts) { return (0, node_path_1.join)(electron_1.app.getPath("userData"), ...parts); }
 function logPath() { return userPath("market-adviser.log"); }
@@ -89,10 +89,14 @@ class MarketAdviser {
         const meta = this.readMeta();
         let league = meta.league || DEFAULT_LEAGUE;
         try {
-            const list = await getJson("https://poe.ninja/poe2/api/economy/leagues");
-            const found = (Array.isArray(list) ? list : []).map((row) => row && row.name || "").find((name) => name && !/^(standard|hardcore)$/i.test(name) && !/^hc\b/i.test(name));
-            if (found) league = found;
-        } catch (error) { mlog(`league list failed (${error.message}); keeping ${league}`); }
+            let pref = {};
+            try { pref = JSON.parse((0, node_fs_1.readFileSync)(userPath("price-badges.json"), "utf8")); } catch { /* none yet */ }
+            const found = await require("./league").detectLeague({
+                getJson, override: pref.league, lastKnown: meta.league || pref.lastLeague, log: mlog,
+                probe: async (name) => { const page = await getJson(`https://poe.ninja/poe2/api/economy/exchange/current/overview?league=${encodeURIComponent(name)}&type=Currency`); return Boolean(page && Array.isArray(page.lines) && page.lines.length); }
+            });
+            league = found.league;
+        } catch (error) { mlog(`league detection failed (${error.message}); keeping ${league}`); }
         if (meta.league && meta.league !== league) {
             // league changed: old history is useless, start a fresh backfill
             mlog(`league changed ${meta.league} -> ${league}; clearing history`);

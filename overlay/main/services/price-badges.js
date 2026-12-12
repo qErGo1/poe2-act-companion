@@ -14,6 +14,9 @@ const node_path_1 = require("node:path");
 const node_fs_1 = require("node:fs");
 const { appendFileSync, statSync, writeFileSync, existsSync } = node_fs_1;
 const node_crypto_1 = require("node:crypto");
+const { createNetCache } = require("./net-cache");
+const { detectLeague, DEFAULT_LEAGUE } = require("./league");
+const U = require("./ninja-units");
 const NINJA = "https://poe.ninja/poe2/api/economy";
 const ICON_BASE = "https://web.poecdn.com";
 // Non-gear exchange categories. Uncut gems and flux share one icon across levels, so they are left out.
@@ -21,7 +24,7 @@ const TYPES = ["Currency", "Fragments", "Abyss", "Essences", "SoulCores", "Idols
 const SKIP_NAME = /^(Uncut |Thaumaturgic Flux)/i;
 const SCOUT = "https://api.poe2scout.com/poe2";
 // Descriptive User-Agent with the project link; one book refresh is ~21 requests per 10 min, only while the game runs.
-const SCOUT_UA = "POE2ActCompanion/1.0.0 (+https://github.com/qErGo1/poe2-act-companion)";
+const SCOUT_UA = "POE2ActCompanion/1.0.1 (+https://github.com/qErGo1/poe2-act-companion)";
 const SCOUT_CURRENCY = ["currency", "fragments", "runes", "essences", "ultimatum", "expedition", "ritual", "breach", "abyss", "lineagesupportgems", "delirium", "idol", "verisium", "vaal"];
 const SCOUT_UNIQUES = ["accessory", "armour", "flask", "jewel", "weapon", "sanctum"];
 // poe.ninja PoE2 unique pages: /poe2/economy/<league>/unique-armours etc. (every unique category it lists).
@@ -34,7 +37,9 @@ const VARIANT_MORE = 2;
 // Fallback currency prices need some real trades behind them.
 const CX_MIN_UNITS = 10, CX_MIN_HOURS = 3;
 const SCOUT_MIN_LISTINGS = 10;
-const PRICE_TTL_MS = 10 * 60 * 1000;
+// The book is rebuilt at most every 15 min; poe.ninja/poe2scout answers are cached on disk for 25 min (poe.ninja itself serves them for 30).
+const PRICE_TTL_MS = 15 * 60 * 1000;
+const NET_TTL_MS = 25 * 60 * 1000;
 const TICK_MS = 2000;
 const BADGE_OPACITY = 0.99;
 function userFile(name) {
@@ -57,33 +62,47 @@ function plog(message) {
 function loadSettings() {
     try {
         const raw = JSON.parse((0, node_fs_1.readFileSync)(userFile("price-badges.json"), "utf8"));
-        return { enabled: raw.enabled !== false };
+        return { enabled: raw.enabled !== false, league: typeof raw.league === "string" ? raw.league.trim().slice(0, 80) : "", lastLeague: typeof raw.lastLeague === "string" ? raw.lastLeague : "" };
     }
     catch {
-        return { enabled: true };
+        return { enabled: true, league: "", lastLeague: "" };
     }
 }
 function saveSettings(settings) {
     try {
-        (0, node_fs_1.writeFileSync)(userFile("price-badges.json"), JSON.stringify({ enabled: settings.enabled !== false }, null, 2));
+        (0, node_fs_1.writeFileSync)(userFile("price-badges.json"), JSON.stringify({ enabled: settings.enabled !== false, league: settings.league || "", lastLeague: settings.lastLeague || "" }, null, 2));
     }
     catch { /* settings stay in memory */ }
 }
-async function getJson(url, headers) {
-    const response = await fetch(url, { headers: { Accept: "application/json", ...(headers || {}) } });
-    if (!response.ok)
-        throw new Error("HTTP " + response.status);
-    return response.json();
+let net = null;
+function netCache() {
+    if (!net) net = createNetCache({ dir: userFile("net-cache"), ttlMs: NET_TTL_MS, log: plog });
+    return net;
 }
-async function currentLeague() {
-    try {
-        const list = await getJson(NINJA + "/leagues");
-        const found = (list || []).map((row) => row.name || "").find((name) => name && !/^(standard|hardcore)$/i.test(name) && !/^hc\b/i.test(name));
-        if (found)
-            return found;
+// Every price request goes through the cache: fresh copies cost nothing, failures fall back to the last good copy.
+async function getJson(url, headers) {
+    return netCache().getJson(String(url), { headers });
+}
+// Picks the current league (manual setting > poe.ninja index > poe2scout > poe.ninja list > last known good).
+async function currentLeague(settings) {
+    const result = await detectLeague({
+        getJson,
+        override: settings && settings.league,
+        lastKnown: settings && settings.lastLeague,
+        log: plog,
+        probe: async (league) => {
+            const url = new URL(NINJA + "/exchange/current/overview");
+            url.searchParams.set("league", league);
+            url.searchParams.set("type", "Currency");
+            const page = await getJson(url);
+            return Boolean(page && Array.isArray(page.lines) && page.lines.length);
+        }
+    });
+    if (settings && result.source !== "last-known" && result.source !== "default" && result.source !== "manual" && settings.lastLeague !== result.league) {
+        settings.lastLeague = result.league;
+        saveSettings(settings);
     }
-    catch { /* fall back */ }
-    return "Forbidden Rites";
+    return result;
 }
 function scoutJson(path) {
     return getJson(SCOUT + path, { "User-Agent": SCOUT_UA });
@@ -126,8 +145,10 @@ function cxPrices() {
     catch { /* adviser not run yet */ }
     return null;
 }
-async function loadBook() {
-    const league = await currentLeague();
+async function loadBook(settings) {
+    const detected = await currentLeague(settings);
+    const league = detected.league;
+    let known = null; // divine value of 1 exalted / chaos / divine, from the Currency page
     const items = new Map();
     const names = new Set();
     let rates = null;
@@ -141,10 +162,12 @@ async function loadBook() {
             const meta = new Map();
             for (const item of [...(page.items || []), ...((page.core && page.core.items) || [])])
                 meta.set(item.id, item);
-            if (page.core && page.core.rates && !rates) {
-                const r = page.core.rates;
-                rates = { chaos: r.chaos > 0 ? 1 / r.chaos : null, exalted: r.exalted > 0 ? 1 / r.exalted : null };
-            }
+            // Prices are in the page's primary currency (divine before Conquerors of Wraeclast, exalted since).
+            const toDiv = U.multiplierFor(page, known);
+            if (!known && type === "Currency") known = U.currencyDivine(page);
+            if (!rates && type === "Currency" && known && known.chaos > 0 && known.exalted > 0)
+                rates = { chaos: known.chaos, exalted: known.exalted };
+            if (!toDiv) continue;
             for (const line of page.lines || []) {
                 const item = meta.get(line.id);
                 if (!item || !item.image || SKIP_NAME.test(item.name || ""))
@@ -152,7 +175,7 @@ async function loadBook() {
                 if (typeof line.primaryValue !== "number" || !(line.primaryValue > 0))
                     continue;
                 const id = (item.category || type) + ":" + item.id;
-                items.set(id, { id, name: item.name, image: ICON_BASE + item.image, divine: line.primaryValue, kind: "cur", cw: 1, ch: 1 });
+                items.set(id, { id, name: item.name, image: U.resolveIcon(item.image, ICON_BASE), divine: line.primaryValue * toDiv, kind: "cur", cw: 1, ch: 1 });
                 names.add(item.name);
                 stats.ninja++;
             }
@@ -207,7 +230,9 @@ async function loadBook() {
             url.searchParams.set("league", league);
             url.searchParams.set("type", type);
             const page = await getJson(url);
-            for (const line of (page && page.lines) || []) {
+            const toDiv = U.multiplierFor(page, known) || 0;
+            for (let line of (page && page.lines) || []) {
+                if (typeof line.primaryValue === "number") line = { ...line, primaryValue: line.primaryValue * toDiv };
                 const info = genInfo(line.icon);
                 if (!info || !info.art || !line.name) continue;
                 if (!byArt.has(info.art)) byArt.set(info.art, { info, icon: line.icon, lines: [] });
@@ -253,7 +278,7 @@ async function loadBook() {
         catch { /* category missing */ }
     }
     plog("book: " + JSON.stringify(stats) + " league " + league);
-    return { league, rates, items: [...items.values()], stats, at: Date.now() };
+    return { league, leagueSource: detected.source, rates, items: [...items.values()], stats, at: Date.now() };
 }
 // Icons may be any w x h cells (uniques); the bitmap must match the footprint's aspect, except for
 // uniques whose art is smaller than the slot (some quarterstaves, wands, foci): the vision side centres those.
@@ -274,7 +299,15 @@ async function iconBitmap(url, cw, ch, anyAspect) {
         (0, node_fs_1.writeFileSync)(file, buffer);
     }
     const native = electron_1.nativeImage.createFromBuffer(buffer);
-    const size = native.getSize();
+    let size = native.getSize();
+    if (!size.width && !size.height) {
+        // poe.ninja serves WebP icons since Conquerors of Wraeclast; nativeImage cannot read them, so the
+        // vision window decodes the bytes (createImageBitmap) and builds the reference from that.
+        const wp = U.webpSize(buffer);
+        if (wp && (anyAspect || Math.abs(wp.width / wp.height - (cw || 1) / (ch || 1)) <= 0.12))
+            return { width: wp.width, height: wp.height, rgba: null, webp: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength) };
+        return null;
+    }
     if (!size.width || !size.height || (!anyAspect && Math.abs(size.width / size.height - (cw || 1) / (ch || 1)) > 0.12))
         return null;
     const bgra = native.toBitmap();
@@ -291,6 +324,7 @@ class PriceBadges {
     constructor(host) {
         this.host = host;
         this.settings = loadSettings();
+        this.leagueSource = null;
         this.vision = null;
         this.overlay = null;
         this.display = null;
@@ -322,6 +356,8 @@ class PriceBadges {
             running: Boolean(this.vision),
             status: this.status,
             league: this.book ? this.book.league : null,
+            leagueSetting: this.settings.league || "",
+            leagueSource: this.book ? this.book.leagueSource || null : null,
             priced: this.book ? this.book.items.filter((item) => item.divine > 0).length : 0,
             sources: this.book ? this.book.stats || null : null,
             layer: Boolean(this.overlay && !this.overlay.isDestroyed() && this.lastShown && this.overlay.isVisible())
@@ -337,6 +373,17 @@ class PriceBadges {
                 this.settings.enabled = patch.enabled;
                 saveSettings(this.settings);
                 this.tick();
+            }
+            if (patch && typeof patch.league === "string") {
+                // Manual league override ("" = detect automatically). The next refs request rebuilds the book.
+                const league = patch.league.trim().slice(0, 80);
+                if (league !== this.settings.league) {
+                    this.settings.league = league;
+                    saveSettings(this.settings);
+                    this.book = null;
+                    this.bookPromise = null;
+                    this.stopWindows();
+                }
             }
             return this.publicState();
         });
@@ -415,7 +462,7 @@ class PriceBadges {
         if (this.book && Date.now() - this.book.at < PRICE_TTL_MS)
             return this.book;
         if (!this.bookPromise) {
-            this.bookPromise = loadBook().then((book) => {
+            this.bookPromise = loadBook(this.settings).then((book) => {
                 if (book.items.length)
                     this.book = book;
                 return this.book;

@@ -1,8 +1,8 @@
-# POE2 Act Companion Overlay 1.0.0
+# POE2 Act Companion Overlay 1.0.1
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v1.0.0](https://github.com/qErGo1/poe2-act-companion/releases/tag/v1.0.0)
+Release: [v1.0.1](https://github.com/qErGo1/poe2-act-companion/releases/tag/v1.0.1)
 
 ## Visual system (1.0.0)
 
@@ -154,3 +154,7 @@ Replaces Price drift. It opens from the same chart icon and the same tray item. 
 - The badges sit in a transparent, click-through layer. It only shows while there are badges, and it is left out of screenshots and recordings.
 - Made for 2560x1440, borderless windowed, with the in-game UI scale at default. Other 16:9 heights should work. Exclusive fullscreen and other UI scales are not supported.
 - Tested on a real inventory and normal stash tabs. The Currency tab and quad tabs still need a test in the real game.
+- **1.0.1, price badges work in Conquerors of Wraeclast:** poe.ninja changed its PoE2 data format when the league started, and 1.0.0 ended up with no icons to match ("No price data"). Three things changed: (1) item icons are now absolute `assets.poe.ninja/...webp` URLs (1.0.0 glued them onto the old CDN address); (2) the icons are WebP, which Electron's main process cannot decode, so the bytes go to the badge window, which decodes them with `createImageBitmap`; (3) prices are in exalted (1 divine = about 36 ex) instead of divine, so every price is converted with the page's own `core.rates`. The old format still works. `overlay/main/services/ninja-units.js`, `overlay/test/ninja-units.test.js`.
+- **1.0.1, league:** detected automatically instead of hard-coded: poe.ninja's `data/index-state` (the league it indexes, never Standard, Hardcore or Early Access), then poe2scout's `IsCurrent`, then poe.ninja's league list, each candidate checked for real Currency data. If everything fails, the last league that worked is used. Settings → Price badges has a League field: empty means automatic, a name pins that league. The tool windows, the divine rate and the market adviser use the same league. `overlay/main/services/league.js`, `overlay/test/league.test.js`.
+- **1.0.1, request cache:** every poe.ninja and poe2scout request goes through `overlay/main/services/net-cache.js`: a disk cache (`userData/net-cache`) with a 25-minute TTL (poe.ninja itself caches 30), identical in-flight requests merged, at most 4 at once, stale data served when a request fails (up to 7 days old), and a per-host back-off on 429/503 that follows Retry-After (otherwise 30 s doubling to 30 min). Badges read prices from memory and never fetch per badge. A restart within 25 minutes makes no requests. `overlay/test/net-cache.test.js`.
+- **1.0.1, known gap:** early in a league poe.ninja and poe2scout list very few uniques (2 weapons on launch day), so unique badges are sparse until they fill in; currency, essences, runes and the other exchange items are complete.

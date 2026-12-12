@@ -232,11 +232,17 @@ async function pullBook(force) {
   const state = loadState();
   const cached = state.book;
   if (!force && cached && Date.now() - cached.at < 10 * 60 * 1000) return cached;
-  let league = state.league || "Forbidden Rites";
+  let league = state.league || "Conquerors of Wraeclast";
   try {
-    const list = await fetch("https://poe.ninja/poe2/api/economy/leagues", { headers: { Accept: "application/json" } }).then((r) => r.json());
-    const found = (list || []).map((row) => row.name || "").find((name) => name && !/^(standard|hardcore)$/i.test(name) && !/^hc\b/i.test(name));
-    if (found) league = found;
+    // Same league the price badges use (manual setting or auto-detected); else poe.ninja's index of the league it tracks.
+    const badges = await window.poe2Overlay?.badgesGet?.();
+    if (badges?.league) league = badges.league;
+    else {
+      const index = await fetch("https://poe.ninja/poe2/api/data/index-state", { headers: { Accept: "application/json" } }).then((r) => r.json());
+      const rows = (index?.economyLeagues || []).filter((row) => row && !row.hardcore && !row.isPrivate && !/^(standard|hardcore|early access)$/i.test(row.name) && !/^hc\b/i.test(row.name));
+      const found = (rows.find((row) => row.indexed) || rows[0])?.name;
+      if (found) league = found;
+    }
   } catch { /* keep the last league */ }
   const pages = await Promise.all(TYPES.map(async (type) => {
     const url = new URL("https://poe.ninja/poe2/api/economy/exchange/current/overview");
@@ -249,8 +255,18 @@ async function pullBook(force) {
       return { lines: [], items: [] };
     }
   }));
+  // poe.ninja prices are in the page's primary currency: divine before Conquerors of Wraeclast, exalted since.
+  const core0 = pages[0].core || {};
+  const divLine = (pages[0].lines || []).find((line) => line.id === "divine");
+  const toDiv = (page) => {
+    const c = page.core || {};
+    if (!c.primary || c.primary === "divine") return 1;
+    if (c.rates && c.rates.divine > 0) return c.rates.divine;
+    return divLine?.primaryValue > 0 ? 1 / divLine.primaryValue : 0;
+  };
+  const k0 = toDiv(pages[0]);
   const chaosLine = (pages[0].lines || []).find((line) => line.id === "chaos");
-  const chaosDivine = typeof chaosLine?.primaryValue === "number" ? chaosLine.primaryValue : null;
+  const chaosDivine = typeof chaosLine?.primaryValue === "number" && k0 > 0 ? chaosLine.primaryValue * k0 : null;
   const chaosPerDivine = chaosDivine > 0 ? 1 / chaosDivine : null;
   const items = [];
   pages.forEach((page, index) => {
@@ -263,15 +279,15 @@ async function pullBook(force) {
         id: `${TYPES[index]}:${line.id}`,
         name,
         category: TYPES[index],
-        divine: line.primaryValue,
-        chaos: chaosPerDivine == null ? null : line.primaryValue * chaosPerDivine
+        divine: line.primaryValue * toDiv(page),
+        chaos: chaosPerDivine == null ? null : line.primaryValue * toDiv(page) * chaosPerDivine
       });
     }
   });
   const exaltedLine = (pages[0].lines || []).find((line) => line.id === "exalted");
   const rates = {
     chaos: chaosDivine > 0 ? chaosDivine : null,
-    exalted: typeof exaltedLine?.primaryValue === "number" && exaltedLine.primaryValue > 0 ? exaltedLine.primaryValue : null
+    exalted: typeof exaltedLine?.primaryValue === "number" && exaltedLine.primaryValue > 0 && k0 > 0 ? exaltedLine.primaryValue * k0 : null
   };
   const book = { at: Date.now(), league, chaosPerDivine, rates, items };
   const next = { ...loadState(), league, book, lap };
