@@ -206,6 +206,7 @@ function runRegisterGlobalHotkeys() {
     })) {
         this.registeredGlobalHotkeys.add(toolsShortcut);
     }
+    this.priceCheck?.reRegister?.();
     this.globalHotkeysRegistered = this.registeredGlobalHotkeys.size > 0;
     this.refreshTrayMenu();
 }

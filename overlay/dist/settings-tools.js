@@ -200,3 +200,48 @@
   mount();
   window.addEventListener("focus", refresh);
 })();
+(() => {
+  // Price check card: clipboard watching, auto search, optional re-open hotkey, default minimum.
+  const api = window.poe2Overlay || {};
+  if (typeof api.priceCheckGet !== "function") return;
+  let card = null;
+  function paint(s) {
+    if (!card || !s) return;
+    card.querySelector(".pc-watch").checked = Boolean(s.watchClipboard);
+    card.querySelector(".pc-auto").checked = Boolean(s.autoSearch);
+    const hk = card.querySelector(".pc-hotkey"), mp = card.querySelector(".pc-min");
+    if (document.activeElement !== hk) hk.value = s.hotkey || "";
+    if (document.activeElement !== mp) mp.value = s.minPercent;
+    card.querySelector(".pc-note").textContent = (s.hotkeyOk === false ? "That hotkey could not be registered (already used?). " : "") + "League: " + (s.league || "automatic") + " (the Price badges League setting).";
+  }
+  function build() {
+    const node = document.createElement("section");
+    node.className = "settings-card price-check-card";
+    node.id = "settings-price-check";
+    node.innerHTML = '<div class="settings-card-header"><h2 class="settings-section-title">Price check</h2></div>'
+      + '<div class="checkbox-grid"><label class="toggle-card toggle-card-full"><input type="checkbox" class="pc-watch"><span>Open a price check when I copy an item in the game (hover it, press Ctrl+C or Ctrl+Alt+C)</span></label>'
+      + '<label class="toggle-card toggle-card-full"><input type="checkbox" class="pc-auto"><span>Search the trade site right away with the default filters (skipped while the trade rate limit needs a pause)</span></label></div>'
+      + '<p class="helper-text">The overlay only reads the clipboard while Path of Exile 2 runs. It never sends keys to the game and never reads game memory: you press Ctrl+C yourself. Searches go to the official trade site with no login and follow its rate limits.</p>'
+      + '<div class="settings-field"><label for="pc-hotkey">Re-open last item hotkey</label><input id="pc-hotkey" class="pc-hotkey" type="text" maxlength="30" spellcheck="false" placeholder="Off (e.g. Alt+D)"></div>'
+      + '<div class="settings-field"><label for="pc-min">Default minimum, % of the rolled value</label><input id="pc-min" class="pc-min" type="number" min="50" max="100" step="5"></div>'
+      + '<p class="helper-text pc-note"></p>';
+    const set = (patch) => api.priceCheckSet(patch).then(paint, refresh);
+    node.querySelector(".pc-watch").addEventListener("change", (e) => set({ watchClipboard: e.currentTarget.checked }));
+    node.querySelector(".pc-auto").addEventListener("change", (e) => set({ autoSearch: e.currentTarget.checked }));
+    node.querySelector(".pc-hotkey").addEventListener("change", (e) => set({ hotkey: e.currentTarget.value }));
+    node.querySelector(".pc-min").addEventListener("change", (e) => set({ minPercent: +e.currentTarget.value }));
+    return node;
+  }
+  function refresh() { api.priceCheckGet().then(paint, () => undefined); }
+  function mount() {
+    if (card && card.isConnected) return;
+    const anchor = document.getElementById("settings-price-badges");
+    if (!anchor) return;
+    card = card || build();
+    anchor.insertAdjacentElement("afterend", card);
+    refresh();
+  }
+  new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
+  mount();
+  window.addEventListener("focus", refresh);
+})();

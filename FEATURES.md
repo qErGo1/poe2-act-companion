@@ -1,8 +1,8 @@
-# POE2 Act Companion Overlay 1.0.1
+# POE2 Act Companion Overlay 1.1.0
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v1.0.1](https://github.com/qErGo1/poe2-act-companion/releases/tag/v1.0.1)
+Release: [v1.1.0](https://github.com/qErGo1/poe2-act-companion/releases/tag/v1.1.0)
 
 ## Visual system (1.0.0)
 
@@ -158,3 +158,19 @@ Replaces Price drift. It opens from the same chart icon and the same tray item. 
 - **1.0.1, league:** detected automatically instead of hard-coded: poe.ninja's `data/index-state` (the league it indexes, never Standard, Hardcore or Early Access), then poe2scout's `IsCurrent`, then poe.ninja's league list, each candidate checked for real Currency data. If everything fails, the last league that worked is used. Settings → Price badges has a League field: empty means automatic, a name pins that league. The tool windows, the divine rate and the market adviser use the same league. `overlay/main/services/league.js`, `overlay/test/league.test.js`.
 - **1.0.1, request cache:** every poe.ninja and poe2scout request goes through `overlay/main/services/net-cache.js`: a disk cache (`userData/net-cache`) with a 25-minute TTL (poe.ninja itself caches 30), identical in-flight requests merged, at most 4 at once, stale data served when a request fails (up to 7 days old), and a per-host back-off on 429/503 that follows Retry-After (otherwise 30 s doubling to 30 min). Badges read prices from memory and never fetch per badge. A restart within 25 minutes makes no requests. `overlay/test/net-cache.test.js`.
 - **1.0.1, known gap:** early in a league poe.ninja and poe2scout list very few uniques (2 weapons on launch day), so unique badges are sparse until they fill in; currency, essences, runes and the other exchange items are complete.
+
+## Price check (1.1.0)
+
+An Awakened PoE Trade-style price check for any item, by its modifiers.
+
+- **How to use:** in the game, hover an item and press **Ctrl+C** (or **Ctrl+Alt+C** for the advanced text with tiers and ranges). A panel opens next to the cursor. You press the keys yourself: the overlay only reads the clipboard (every 350 ms, only while Path of Exile 2 runs). It never sends keys to the game, never simulates input and never reads game memory.
+- **Panel:** every modifier with a checkbox and editable min/max (min defaults to 90% of the rolled value; Settings → Price check). Tier and roll range are shown when you used Ctrl+Alt+C. Pseudo totals (elemental and chaos resistance, life) replace the separate resistance lines by default. Also: base type vs. item category, item level, quality, rune sockets, corrupted, rarity, sellers (online / instant buyout / both). League = the Price badges league (auto-detected or set in Settings).
+- **Search:** the official trade2 API (`/api/trade2/search/poe2/{league}`, then `/api/trade2/fetch`), no login and no POESESSID. Shows the first 20 listings (price, seller, item level, listed age, matching modifiers in green) and the lowest and median price in your usual units (converted with poe.ninja rates). By default it searches once per copy with the default filters, but only when the rate limit allows it; otherwise it waits for you to press Search and shows the cooldown.
+- **Rate limits:** GGG's `X-Rate-Limit-*` rules and `-State` counts are read on every reply and tracked per policy (search, fetch). Requests are queued and delayed to stay one hit under every window, and a `Retry-After` or a restriction blocks that policy until it expires. A 429 with no headers waits 60 s. The panel shows the cooldown instead of retrying.
+- **Open on trade:** opens your browser at `https://www.pathofexile.com/trade2/search/poe2/{league}/{id}` with the chosen filters (the search is created on click if needed). Only `www.pathofexile.com/trade2/...` URLs can be opened.
+- **Currency and other exchange items:** shows the poe.ninja price (and the stack value) and opens the Currency Exchange for that item instead of a mod search.
+- **Closing:** the close button, Esc (captured only while the panel is visible) or clicking back into the game after you have used the panel. Pin (⊙) keeps it open. The panel is hidden from screen capture, so the price badges never read it.
+- **Optional hotkey** (Settings → Price check, off by default, e.g. `Alt+D`): re-opens the last copied item. It only listens; it sends nothing.
+- **Data:** `/api/trade2/data/stats` and `items` / `static` are cached on disk for 24 h through the 1.0.1 request cache.
+- Code: `overlay/main/services/item-parser.js`, `trade-stats.js`, `trade-query.js`, `trade-limiter.js`, `trade-api.js`, `price-check.js`, `dist/price-check.html`, `dist/price-check-page.js`. Tests: `overlay/test/trade-price-check.test.js` (parser on 17 item texts, stat mapping, query snapshot, URL allow list, rate limiter, listing summary).
+- **Known gaps:** a few lines the trade site has no stat for (e.g. some waystone and charm lines) are listed as "not on the trade site's stat list" and cannot be searched. When the same text is used by two stats, both are searched as "either one". Copying the exact same text twice doesn't reopen the panel; use the hotkey or Search. No weighted-sum or DPS filters yet.

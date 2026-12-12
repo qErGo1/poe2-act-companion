@@ -1,6 +1,6 @@
 # POE2 Act Companion
 
-Private build of the Electron overlay, with separate sticky tool windows. Version 1.0.1 uses Pixel's Tarnished Brass & Ash system: flat warm-dark panels, 1px rules, brass only for prices, timers and the current action, and bundled Source Sans 3 / IBM Plex Mono fonts.
+Private build of the Electron overlay, with separate sticky tool windows. Version 1.1.0 adds an on-demand price check (hover an item in the game, press Ctrl+C; the overlay only reads the clipboard and never sends keys) and uses Pixel's Tarnished Brass & Ash system: flat warm-dark panels, 1px rules, brass only for prices, timers and the current action, and bundled Source Sans 3 / IBM Plex Mono fonts.
 
 ## Install
 

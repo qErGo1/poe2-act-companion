@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'" />
+    <title>Price check</title>
+    <link rel="stylesheet" href="./pixel.css" />
+    <style>
+      :root { --base:#161412; --panel:#211E1A; --rule:#4A4036; --bone:#E8E0D4; --ash:#8C8175; --brass:#B8864A; --brass-hi:#D4A574; --blood:#8B3A3A; --blood-text:#C9746A; --verd:#4A6B5A; --verd-text:#86AE97; --wash:#2B241B; }
+      html, body { margin:0; height:100%; background:transparent; color:var(--bone); font-family:"Source Sans 3", sans-serif; font-size:13px; overflow:hidden; }
+      .pc { box-sizing:border-box; height:100%; display:flex; flex-direction:column; background:var(--base); border:1px solid var(--rule); border-radius:2px; }
+      .head { display:flex; gap:8px; align-items:flex-start; padding:9px 10px 8px; border-bottom:1px solid var(--rule); background:var(--panel); -webkit-app-region:drag; }
+      .head .t { flex:1; min-width:0; }
+      .name { font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .name.unique { color:#C98A4B; } .name.rare { color:#D9C77A; } .name.magic { color:#8FA3D9; }
+      .sub { color:var(--ash); font-size:11px; letter-spacing:.06em; text-transform:uppercase; margin-top:2px; }
+      .icon-btn { -webkit-app-region:no-drag; background:transparent; color:var(--ash); border:1px solid var(--rule); border-radius:2px; width:24px; height:22px; cursor:pointer; font:inherit; padding:0; }
+      .icon-btn:hover, .icon-btn.on { color:var(--bone); border-color:var(--brass); }
+      .body { flex:1; overflow:auto; padding:8px 10px; }
+      .body::-webkit-scrollbar { width:6px; } .body::-webkit-scrollbar-thumb { background:var(--rule); }
+      .kick { color:var(--ash); font-size:10px; letter-spacing:.12em; text-transform:uppercase; margin:8px 0 4px; }
+      .mod { display:grid; grid-template-columns:18px 1fr 52px 52px; gap:6px; align-items:center; padding:3px 0; border-bottom:1px solid #2a2622; }
+      .mod.off .txt { color:var(--ash); }
+      .mod .txt { line-height:1.25; }
+      .mod .tag { color:var(--ash); font-size:10px; text-transform:uppercase; letter-spacing:.06em; margin-right:4px; }
+      .mod .rng { color:var(--ash); font-family:"IBM Plex Mono", monospace; font-size:10px; margin-left:4px; }
+      input[type=checkbox] { accent-color:var(--brass); margin:0; }
+      input.num { box-sizing:border-box; width:100%; background:var(--panel); color:var(--bone); border:1px solid var(--rule); border-radius:2px; font:12px "IBM Plex Mono", monospace; padding:2px 4px; text-align:right; }
+      input.num:focus, select:focus { outline:none; border-color:var(--brass-hi); }
+      .opts { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
+      .opts label { display:flex; gap:5px; align-items:center; color:var(--bone); }
+      .opts input.num { width:46px; }
+      select { background:var(--panel); color:var(--bone); border:1px solid var(--rule); border-radius:2px; font:inherit; padding:2px 4px; }
+      .bar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-top:1px solid var(--rule); background:var(--panel); }
+      .btn { font:inherit; font-weight:600; background:var(--wash); color:var(--brass-hi); border:1px solid var(--brass); border-radius:2px; padding:5px 12px; cursor:pointer; }
+      .btn.ghost { background:transparent; color:var(--bone); border-color:var(--rule); font-weight:500; }
+      .btn:disabled { opacity:.5; cursor:default; }
+      .cool { color:var(--blood-text); font-family:"IBM Plex Mono", monospace; font-size:11px; margin-left:auto; }
+      .summary { display:flex; gap:14px; align-items:baseline; padding:6px 0 4px; }
+      .summary .v { font-family:"IBM Plex Mono", monospace; color:var(--brass-hi); font-size:16px; font-weight:500; }
+      .summary .l { color:var(--ash); font-size:10px; letter-spacing:.1em; text-transform:uppercase; }
+      .row { display:grid; grid-template-columns:78px 1fr 44px 40px; gap:6px; padding:4px 0; border-bottom:1px solid #2a2622; align-items:baseline; }
+      .row .p { font-family:"IBM Plex Mono", monospace; color:var(--brass); }
+      .row .a { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .row .m { font-family:"IBM Plex Mono", monospace; color:var(--ash); font-size:11px; text-align:right; }
+      .row .hits { grid-column:1 / -1; color:var(--ash); font-size:11px; }
+      .row .hits b { color:var(--verd-text); font-weight:500; }
+      .msg { color:var(--ash); padding:6px 0; }
+      .err { color:var(--blood-text); padding:6px 0; }
+      .ninja { font-family:"IBM Plex Mono", monospace; color:var(--brass-hi); font-size:22px; padding:6px 0; }
+      .num-mono { font-family:"IBM Plex Mono", monospace; }
+    </style>
+  </head>
+  <body>
+    <div class="pc" id="pc">
+      <div class="head"><div class="t"><div class="name" id="name">Price check</div><div class="sub" id="sub">Hover an item in the game and press Ctrl+C</div></div>
+        <button class="icon-btn" id="pin" title="Keep open when the game takes focus">⊙</button><button class="icon-btn" id="close" title="Close (Esc)">×</button></div>
+      <div class="body" id="body"></div>
+      <div class="bar"><button class="btn" id="search">Search</button><button class="btn ghost" id="open">Open on trade</button><span class="cool" id="cool"></span></div>
+    </div>
+    <script src="./price-format.js"></script>
+    <script src="./price-check-page.js"></script>
+  </body>
+</html>

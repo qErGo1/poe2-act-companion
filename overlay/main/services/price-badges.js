@@ -24,7 +24,7 @@ const TYPES = ["Currency", "Fragments", "Abyss", "Essences", "SoulCores", "Idols
 const SKIP_NAME = /^(Uncut |Thaumaturgic Flux)/i;
 const SCOUT = "https://api.poe2scout.com/poe2";
 // Descriptive User-Agent with the project link; one book refresh is ~21 requests per 10 min, only while the game runs.
-const SCOUT_UA = "POE2ActCompanion/1.0.1 (+https://github.com/qErGo1/poe2-act-companion)";
+const SCOUT_UA = "POE2ActCompanion/1.1.0 (+https://github.com/qErGo1/poe2-act-companion)";
 const SCOUT_CURRENCY = ["currency", "fragments", "runes", "essences", "ultimatum", "expedition", "ritual", "breach", "abyss", "lineagesupportgems", "delirium", "idol", "verisium", "vaal"];
 const SCOUT_UNIQUES = ["accessory", "armour", "flask", "jewel", "weapon", "sanctum"];
 // poe.ninja PoE2 unique pages: /poe2/economy/<league>/unique-armours etc. (every unique category it lists).

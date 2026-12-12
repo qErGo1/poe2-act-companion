@@ -1,0 +1,12 @@
+Item Class: Jewels
+Rarity: Rare
+Grim Spark
+Ruby
+--------
+Item Level: 82
+--------
+12% increased Attack Speed
++18% to Fire Resistance
+8% increased maximum Life
+--------
+Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.

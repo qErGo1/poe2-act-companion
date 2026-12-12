@@ -1,0 +1,12 @@
+Item Class: Skill Gems
+Rarity: Gem
+Fireball
+--------
+Spell, Projectile, AoE, Fire
+Level: 19
+Mana Cost: 40
+Cast Time: 1.20 sec
+--------
+Requires: Level 82
+--------
+Launches a fiery projectile that explodes on impact.

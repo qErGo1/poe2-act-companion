@@ -212,6 +212,13 @@ class PoeOverlayApp {
             this.priceBadges = null;
         }
         try {
+            // Price check: reads item text the player copies with Ctrl+C (never sends keys).
+            this.priceCheck = require("./services/price-check").startPriceCheck(this);
+        }
+        catch (error) {
+            this.priceCheck = null;
+        }
+        try {
             // Market adviser: hourly public Currency Exchange history + hidden scoring job.
             this.marketAdviser = require("./services/market-adviser").startMarketAdviser(this);
         }
@@ -250,6 +257,7 @@ class PoeOverlayApp {
         }
         this.isQuitting = true;
         this.priceBadges?.stop();
+        this.priceCheck?.stop();
         this.marketAdviser?.stop();
         this.stopTimerVisualHeartbeat();
         this.clearPerformancePriorityTimers();
