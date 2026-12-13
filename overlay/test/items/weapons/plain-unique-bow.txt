@@ -1,0 +1,14 @@
+Item Class: Bows
+Rarity: Unique
+Doomfletch
+Shortbow
+--------
+Physical Damage: 14-26 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.40
+--------
+Item Level: 80
+--------
+Adds 5 to 10 Physical Damage
+--------
+Corrupted

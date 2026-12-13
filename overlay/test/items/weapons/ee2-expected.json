@@ -1,0 +1,319 @@
+{
+ "source": "Exiled Exchange 2 ea5ef6ea9db83d4248b4e77a8c8f4f6b91f505b5 (MIT), renderer/specs/Parser/items.ts parsed and run through weaponProps / ItemInfo by EE2's own code",
+ "items": [
+  {
+   "name": "NormalItem",
+   "rarity": "Normal",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "MagicItem",
+   "rarity": "Magic",
+   "display": {
+    "phys": 64,
+    "elem": 31
+   },
+   "filter": {
+    "pdps": 77,
+    "edps": 30,
+    "dps": 107
+   }
+  },
+  {
+   "name": "RareItem",
+   "rarity": "Rare",
+   "display": {
+    "phys": 58,
+    "elem": 103
+   },
+   "filter": {
+    "pdps": 69,
+    "edps": 103,
+    "dps": 173
+   }
+  },
+  {
+   "name": "UniqueItem",
+   "rarity": "Unique",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "RareWithImplicit",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "UncutSkillGem",
+   "rarity": null,
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "UncutSpiritGem",
+   "rarity": null,
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "UncutSupportGem",
+   "rarity": null,
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "MetaSkillGem",
+   "rarity": null,
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "HighDamageRareItem",
+   "rarity": "Rare",
+   "display": {
+    "phys": 1508,
+    "elem": 0
+   },
+   "filter": {
+    "pdps": 1507,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "ArmourHighValueRareItem",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "WandRareItem",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "NormalShield",
+   "rarity": "Normal",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "TwoImplicitItem",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "TwoLineOneImplicitItem",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "RareMap",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "RareMapFakeAllProps",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "FracturedItem",
+   "rarity": "Rare",
+   "display": {
+    "phys": 624,
+    "elem": 0
+   },
+   "filter": {
+    "pdps": 624,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "FracturedItemNoModMarked",
+   "rarity": "Rare",
+   "display": {
+    "phys": 624,
+    "elem": 0
+   },
+   "filter": {
+    "pdps": 624,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "RequiresOneAttribute",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "NewExplicitTypeDefinitions",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "ItemAllTheModifierTypes",
+   "rarity": "Rare",
+   "display": {
+    "phys": 288,
+    "elem": 267
+   },
+   "filter": {
+    "pdps": 288,
+    "edps": 267,
+    "dps": 555
+   }
+  },
+  {
+   "name": "SpectreIncSpirit",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "UnidentifiedBase",
+   "rarity": "Rare",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "UnidentifiedTier",
+   "rarity": "Magic",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "CharmQuality",
+   "rarity": "Magic",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "BowThreeAugments",
+   "rarity": "Rare",
+   "display": {
+    "phys": 522,
+    "elem": 88
+   },
+   "filter": {
+    "pdps": 521,
+    "edps": 88,
+    "dps": 610
+   }
+  },
+  {
+   "name": "HighCritWeapon",
+   "rarity": "Magic",
+   "display": {
+    "phys": 99,
+    "elem": 0
+   },
+   "filter": {
+    "pdps": 119,
+    "edps": null,
+    "dps": null
+   }
+  },
+  {
+   "name": "BloodMagicHelmet",
+   "rarity": "Unique",
+   "display": null,
+   "filter": {
+    "pdps": null,
+    "edps": null,
+    "dps": null
+   }
+  }
+ ]
+}

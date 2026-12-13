@@ -558,6 +558,7 @@ function runOpenToolWindow(id) {
         }
         existing.setAlwaysOnTop(true, 'screen-saver');
         existing.showInactive();
+        existing.setSkipTaskbar(true);
         return;
     }
     const display = electron_1.screen.getPrimaryDisplay().workArea;
@@ -584,6 +585,7 @@ function runOpenToolWindow(id) {
         webPreferences: (0, window_security_1.getSecureWebPreferences)()
     });
     windows[id] = win;
+    require("./window-taskbar").guardTaskbar(win);
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     (0, window_security_1.attachWindowNavigationGuards)(win);

@@ -33,6 +33,7 @@ function isExchangeItem(item) {
 
 // Default panel state for an item: which filters start enabled.
 function defaultFilters(item, mapped, opts = {}) {
+    const dps = opts.dps || null;
     const pct = opts.minPercent == null ? 90 : opts.minPercent;
     const pseudo = S.pseudoMods(mapped);
     const usePseudoRes = pseudo.some((p) => /elemental_resistance|chaos_resistance/.test(p.ids[0]));
@@ -62,7 +63,13 @@ function defaultFilters(item, mapped, opts = {}) {
         mapTier: item.mapTier,
         gemLevel: item.gemLevel,
         status: opts.status || "online",
-        stats
+        stats,
+        // DPS filters start unticked; mins are EE2's filter rolls floored (physical at 20% quality).
+        weapon: dps ? {
+            dps: { enabled: false, min: dps.filter.dps ? Math.floor(dps.filter.dps) : null },
+            pdps: { enabled: false, min: dps.hasPhysical ? Math.floor(dps.filter.pdps) : null },
+            edps: { enabled: false, min: dps.hasElemental ? Math.floor(dps.filter.edps) : null }
+        } : null
     };
 }
 
@@ -77,7 +84,14 @@ function buildQuery(f) {
     if (f.ilvl && f.ilvl.enabled && f.ilvl.min != null) type.ilvl = { min: f.ilvl.min };
     if (f.quality && f.quality.enabled && f.quality.min != null) type.quality = { min: f.quality.min };
     if (Object.keys(type).length) q.filters.type_filters = { filters: type };
-    if (f.sockets && f.sockets.enabled && f.sockets.min) q.filters.equipment_filters = { filters: { rune_sockets: { min: f.sockets.min } } };
+    const equip = {};
+    if (f.sockets && f.sockets.enabled && f.sockets.min) equip.rune_sockets = { min: f.sockets.min };
+    // Weapon DPS minimums (1.1.1). Live trade2 data/filters: dps / pdps / edps are in equipment_filters.
+    for (const k of ["dps", "pdps", "edps"]) {
+        const w = f.weapon && f.weapon[k];
+        if (w && w.enabled && w.min != null && w.min !== "" && isFinite(+w.min)) equip[k] = { min: +w.min };
+    }
+    if (Object.keys(equip).length) q.filters.equipment_filters = { filters: equip };
     const misc = {};
     if (f.corrupted === "true" || f.corrupted === "false") misc.corrupted = { option: f.corrupted };
     if (f.gemLevel != null && f.useGemLevel) misc.gem_level = { min: f.gemLevel };

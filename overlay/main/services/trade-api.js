@@ -4,7 +4,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const Q = require("./trade-query");
 
-const UA = "POE2ActCompanion/1.1.0 (+https://github.com/qErGo1/poe2-act-companion; contact: github issues)";
+const UA = "POE2ActCompanion/1.1.1 (+https://github.com/qErGo1/poe2-act-companion; contact: github issues)";
 const DATA_TTL_MS = 24 * 3600 * 1000;
 
 function createTradeApi({ fetch, net, limiter, log }) {

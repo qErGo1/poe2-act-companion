@@ -176,7 +176,8 @@
     const now = performance.now();
     state.held = state.held || new Map();
     const open = new Set();
-    for (const p of result.panels || []) open.add(p.kind === "inventory" ? "inventory" : "stash");
+    for (const p of result.panels || []) open.add(p.kind === "inventory" ? "inventory" : p.kind === "reward" ? "reward" : "stash");
+    if (reward.cells.length && performance.now() <= reward.until) open.add("reward");
     const cells = [], seen = new Set();
     for (const c of result.cells) {
       const price = prices.get(c.ref.id);
@@ -236,8 +237,65 @@
     open = false; pending = 0; sinceFull = 0;
     if (state.held) state.held.clear();
     state.stash = state.quad = null;
-    send([], [], 0);
+    const [rc, rp] = withRewards([], []);
+    send(rc, rp, 0);
   }
+  // ---- Reward / choice panels (1.1.1) --------------------------------------------------------
+  // Unique offers outside the inventory and stash grids: Elder Madox's "Buy or Sell" vendor grid on
+  // the left, and dark reward panels that show single items not aligned to a grid. The whole frame
+  // is scanned every REWARD_EVERY_MS; matching is cached per candidate and spread over scans with a
+  // time budget, so the inventory/stash badges keep their latency.
+  const RV = window.poeRewardVision;
+  const REWARD_EVERY_MS = 400, REWARD_BUDGET_MS = 35, REWARD_KEEP_MS = 1500;
+  const reward = { at: 0, cells: [], panels: [], until: 0, ms: 0, pending: 0 };
+  function rewardExcludes(W, H, panels) {
+    const geo = V.panelGeometry(W, H), out = [], sc = H / 1080;
+    if (panels.some((p) => p.kind === "inventory")) {
+      // inventory grid plus the equipment slots above it
+      const inv = geo.inventory;
+      out.push({ x: inv.x - 10 * sc, y: 0, w: W - inv.x + 10 * sc, h: inv.y + inv.rows * inv.cell + 10 * sc });
+    }
+    // The left side is not excluded: Elder Madox's vendor grid is mistaken for a stash / special panel
+    // now and then, and excluding it removed the reward badges. Duplicates with grid badges are
+    // dropped by position in withRewards.
+    return out;
+  }
+  async function scanRewards(source, W, H, panels) {
+    if (!RV || !refs.some((r) => r.kind === "unique")) return;
+    const now = performance.now();
+    if (now - reward.at < REWARD_EVERY_MS && !reward.pending) return;
+    reward.at = now;
+    const t0 = now;
+    const [full] = await grabRects(source, W, H, [{ x: 0, y: 0, w: W, h: H }], "full");
+    if (!full) return;
+    const read = (x, y, w, h) => {
+      x = Math.max(0, x | 0); y = Math.max(0, y | 0); w = Math.min(Math.round(w), W - x); h = Math.min(Math.round(h), H - y);
+      if (x === 0 && y === 0 && w === W && h === H) return { width: W, height: H, data: full.data };
+      const out = new Uint8ClampedArray(w * h * 4);
+      for (let j = 0; j < h; j++) out.set(full.data.subarray(((y + j) * W + x) * 4, ((y + j) * W + x + w) * 4), j * w * 4);
+      return { width: w, height: h, data: out };
+    };
+    const exclude = rewardExcludes(W, H, panels);
+    const res = RV.findRewardUniques(read, W, H, refs, state, { exclude, budgetMs: REWARD_BUDGET_MS });
+    reward.pending = res.pending || 0;
+    const cells = res.cells.filter((c) => !exclude.some((e) => c.x + c.w / 2 >= e.x && c.x + c.w / 2 <= e.x + e.w && c.y + c.h / 2 >= e.y && c.y + c.h / 2 <= e.y + e.h)).map((c) => ({ ...c, region: "reward" }));
+    // While matching is still catching up, keep what was shown before.
+    if (reward.pending) {
+      // Matching is still catching up: add what is matched so far, keep what was shown before.
+      const merged = reward.cells.concat(cells.filter((c) => !reward.cells.some((k) => Math.abs(k.x - c.x) < 8 && Math.abs(k.y - c.y) < 8)));
+      reward.cells = merged;
+    } else reward.cells = cells;
+    reward.panels = reward.cells.length ? [{ kind: "reward" }] : [];
+    if (reward.cells.length) reward.until = now + REWARD_KEEP_MS;
+    reward.ms = Math.round(performance.now() - t0);
+  }
+  function withRewards(cells, panels) {
+    if (!reward.cells.length) return [cells, panels];
+    if (performance.now() > reward.until) { reward.cells = []; reward.panels = []; return [cells, panels]; }
+    const extra = publishCells({ panels: [{ kind: "reward" }], cells: reward.cells });
+    return [cells.concat(extra.filter((c) => !cells.some((k) => Math.abs(k.x - c.x) < 8 && Math.abs(k.y - c.y) < 8))), panels.concat(reward.panels)];
+  }
+
   async function processFrame(source, W, H) {
     info.width = W; info.height = H;
     const t0 = performance.now();
@@ -247,7 +305,15 @@
       head = p.head;
       timing.probe = timing.probe * 0.9 + (performance.now() - t0) * 0.1;
       if (open) {
-        if (p.band) { sinceFull++; return; }
+        if (p.band) {
+          sinceFull++;
+          // Reward panels can open while the inventory stays open: keep scanning them meanwhile.
+          if (reward.cells.length || performance.now() - reward.at >= REWARD_EVERY_MS) {
+            await scanRewards(source, W, H, [{ kind: "inventory" }]);
+            if (reward.cells.length) { const [rc, rp] = withRewards(publishCells({ panels: [{ kind: "inventory" }], cells: [] }), [{ kind: "inventory" }]); send(rc, rp, 0); }
+          }
+          return;
+        }
         // Grid band gone: closed, unless the title banner is still there (a tooltip over the band);
         // then let a full pass decide on this frame.
         if (p.header !== true) { closeAll(); return; }
@@ -256,7 +322,11 @@
         // Never calibrated (no banner template yet): a full check once a second catches an
         // inventory whose top rows are covered by gear.
         const slowCheck = !header && frames % 15 === 0;
-        if (!hit && !slowCheck) { send([], [], Math.round(performance.now() - t0)); backoff = 0; return; }
+        if (!hit && !slowCheck) {
+          await scanRewards(source, W, H, []);
+          const [rc, rp] = withRewards([], []);
+          send(rc, rp, Math.round(performance.now() - t0)); backoff = 0; return;
+        }
         // Probe says open but the last full pass found nothing: do not rerun it on every frame.
         if (hit && backoff > 0) { backoff--; frames++; return; }
       }
@@ -285,12 +355,13 @@
         else headerMiss = 0;
       }
     }
-    const cells = publishCells(result);
+    await scanRewards(source, W, H, result.panels);
+    const [cells, panelsOut] = withRewards(publishCells(result), result.panels);
     const ms = Math.round(performance.now() - t0);
     timing.full = timing.full * 0.8 + ms * 0.2;
     if (!open && wasOpen) { closeAll(); return; }
-    send(cells, result.panels, ms);
-    const tag = result.panels.map((p) => p.kind).join("-");
+    send(cells, panelsOut, ms);
+    const tag = panelsOut.map((p) => p.kind).join("-");
     if (info.debug && tag && tag !== lastTag) void saveDebug(areas, tag, result);
     lastTag = tag;
   }

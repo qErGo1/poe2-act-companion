@@ -368,6 +368,7 @@ MarketAdviser.prototype.showToast = function (alert) {
     win.setAlwaysOnTop(true, "screen-saver");
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     if (typeof sec.attachWindowNavigationGuards === "function") sec.attachWindowNavigationGuards(win);
+    require("../window-taskbar").guardTaskbar(win);
     win.setIgnoreMouseEvents(true, { forward: true });
     win.setOpacity(0.99); // a click-through window needs a layered alpha or Windows never draws it (see 0.8.2)
     win.on("closed", () => { if (this.toast === win) this.toast = null; });

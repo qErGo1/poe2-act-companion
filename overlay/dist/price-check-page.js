@@ -43,6 +43,19 @@
     const f = filters, it = state.item;
     let h = "";
     if (state.dataError) h += `<div class="err">${esc(state.dataError)}</div>`;
+    const dps = state.dps, wf = f.weapon;
+    if (dps) {
+      h += `<div class="kick">Damage per second · ${num(dps.aps)} attacks/s${dps.quality ? ` · ${dps.quality}% quality` : ""}</div><div class="dps">`
+        + (dps.hasPhysical ? `<div><div class="l">Physical</div><div class="v">${dps.pdps}</div></div>` : "")
+        + (dps.hasElemental ? `<div><div class="l">Elemental</div><div class="v">${dps.edps}</div></div>` : "")
+        + (dps.hasChaos ? `<div><div class="l">Chaos</div><div class="v">${dps.cdps}</div></div>` : "")
+        + `<div><div class="l">Total</div><div class="v">${dps.total}</div></div></div>`;
+      if (wf) {
+        const row = (k, label) => wf[k] && wf[k].min != null ? `<label><input type="checkbox" data-dps="${k}" ${wf[k].enabled ? "checked" : ""}>${label} ≥ <input class="num" data-dpsmin="${k}" value="${num(wf[k].min)}"></label>` : "";
+        const rows = (wf.dps && wf.dps.min != null ? row("dps", "Total DPS") : "") + row("pdps", "pDPS") + row("edps", "eDPS");
+        if (rows) h += `<div class="opts dps-f">${rows}</div>` + (dps.quality20 > dps.quality ? `<div class="msg small">DPS minimums use physical damage at ${dps.quality20}% quality, like Exiled Exchange 2.</div>` : "");
+      }
+    }
     h += `<div class="kick">Modifiers</div>` + (f.stats.length ? f.stats.map(modRow).join("") : `<div class="msg">No searchable modifiers.</div>`);
     if (state.unmatched && state.unmatched.length) h += `<div class="msg">Not on the trade site's stat list: ${state.unmatched.map(esc).join("; ")}</div>`;
     h += `<div class="kick">Item</div><div class="opts">`
@@ -75,6 +88,12 @@
     on("o-cor", (e) => { filters.corrupted = e.target.value || null; });
     on("o-rar", (e) => { filters.rarity = e.target.value || null; });
     on("o-st", (e) => { filters.status = e.target.value; });
+    for (const el of document.querySelectorAll("[data-dps]")) el.addEventListener("change", (e) => { filters.weapon[el.dataset.dps].enabled = e.target.checked; });
+    for (const el of document.querySelectorAll("[data-dpsmin]")) el.addEventListener("input", () => {
+      const w = filters.weapon[el.dataset.dpsmin];
+      w.min = el.value === "" ? null : +el.value;
+      if (!w.enabled) { w.enabled = true; const cb = document.querySelector(`[data-dps="${el.dataset.dpsmin}"]`); if (cb) cb.checked = true; }
+    });
   }
   function renderResults(r) {
     const box = $("results");
@@ -119,4 +138,11 @@
   $("close").onclick = () => { void api.invoke("pc:close"); };
   $("pin").onclick = (e) => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); void api.invoke("pc:pin", on); };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") void api.invoke("pc:close"); });
+  // Min/max fields: ask for keyboard focus only while one is being edited, then hand it back to the game.
+  document.addEventListener("mousedown", (e) => {
+    const t = e.target;
+    if (t && (t.matches("input.num") || t.matches("select"))) void api.invoke("pc:edit", true);
+    else if (t && !t.closest("input.num, select")) void api.invoke("pc:edit", false);
+  }, true);
+  document.addEventListener("focusout", (e) => { if (e.target && e.target.matches && e.target.matches("input.num")) void api.invoke("pc:edit", false); });
 })();

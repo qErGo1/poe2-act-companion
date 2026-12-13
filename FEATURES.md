@@ -1,8 +1,16 @@
-# POE2 Act Companion Overlay 1.1.0
+# POE2 Act Companion Overlay 1.1.1
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v1.1.0](https://github.com/qErGo1/poe2-act-companion/releases/tag/v1.1.0)
+Release: [v1.1.1](https://github.com/qErGo1/poe2-act-companion/releases/tag/v1.1.1)
+
+## 1.1.1
+
+- **Alt+Tab:** helper windows no longer show up in Alt+Tab or the taskbar. Every helper window goes through `overlay/main/window-taskbar.js` (`guardTaskbar`), which sets `skipTaskbar` and re-applies it after show, focus, restore and always-on-top changes. The 1.1.0 price check panel was focusable and did not re-apply it after showing. Test: `overlay/test/window-taskbar.test.js` checks every BrowserWindow in the packaged app.
+- **Unique badges in reward / choice windows:** uniques offered outside the stash and inventory grids, such as Elder Madox's "Buy or Sell" vendor grid and dark reward panels with single items that are not on a grid, get price badges too (`overlay/dist/reward-vision.js`). It uses screen pixels only. Test: `overlay/test/reward-panels.test.js`.
+- **Price check without clicking:** the panel never takes focus from the game (`focusable: false`, shown inactive), so no click is needed after Ctrl+C. It closes when the cursor moves away from the item and the panel, after the cursor has been on the panel and then leaves it, on Esc, or when the next Ctrl+C copies something that is not an item. Checkboxes and buttons work by clicking them. Typing into a min/max field gives the panel the keyboard only while you edit; afterwards focus goes back to the game.
+- **Rechecking the same item, on by default:** on Windows the clipboard sequence number (`GetClipboardSequenceNumber`, via koffi, no console window) detects every new copy, even when the text is identical, and reopens or refreshes the panel. If the sequence number is unavailable, it falls back to comparing the text. The re-open hotkey is still optional.
+- **Weapon DPS:** weapons show physical, elemental, chaos (if any) and total DPS, calculated as in Exiled Exchange 2 (MIT, credited in `overlay/main/services/weapon-dps.js` and `overlay/test/items/SOURCES.md`). Min-filter checkboxes for Total DPS, pDPS and eDPS map to trade2 `equipment_filters.filters.dps / pdps / edps` (checked against the live `/api/trade2/data/filters`; trade2 has no `weapon_filters` group). They apply to Search and to Open on trade. The physical DPS minimum uses 20% quality, as EE2 does. Test: `overlay/test/weapon-dps.test.js`, which compares against values computed by EE2 itself.
 
 ## Visual system (1.0.0)
 
@@ -169,8 +177,8 @@ An Awakened PoE Trade-style price check for any item, by its modifiers.
 - **Rate limits:** GGG's `X-Rate-Limit-*` rules and `-State` counts are read on every reply and tracked per policy (search, fetch). Requests are queued and delayed to stay one hit under every window, and a `Retry-After` or a restriction blocks that policy until it expires. A 429 with no headers waits 60 s. The panel shows the cooldown instead of retrying.
 - **Open on trade:** opens your browser at `https://www.pathofexile.com/trade2/search/poe2/{league}/{id}` with the chosen filters (the search is created on click if needed). Only `www.pathofexile.com/trade2/...` URLs can be opened.
 - **Currency and other exchange items:** shows the poe.ninja price (and the stack value) and opens the Currency Exchange for that item instead of a mod search.
-- **Closing:** the close button, Esc (captured only while the panel is visible) or clicking back into the game after you have used the panel. Pin (⊙) keeps it open. The panel is hidden from screen capture, so the price badges never read it.
+- **Closing (1.1.0 behaviour, replaced in 1.1.1):** the close button, Esc (captured only while the panel is visible) or clicking back into the game after you have used the panel. Pin (⊙) keeps it open. The panel is hidden from screen capture, so the price badges never read it.
 - **Optional hotkey** (Settings → Price check, off by default, e.g. `Alt+D`): re-opens the last copied item. It only listens; it sends nothing.
 - **Data:** `/api/trade2/data/stats` and `items` / `static` are cached on disk for 24 h through the 1.0.1 request cache.
 - Code: `overlay/main/services/item-parser.js`, `trade-stats.js`, `trade-query.js`, `trade-limiter.js`, `trade-api.js`, `price-check.js`, `dist/price-check.html`, `dist/price-check-page.js`. Tests: `overlay/test/trade-price-check.test.js` (parser on 17 item texts, stat mapping, query snapshot, URL allow list, rate limiter, listing summary).
-- **Known gaps:** a few lines the trade site has no stat for (e.g. some waystone and charm lines) are listed as "not on the trade site's stat list" and cannot be searched. When the same text is used by two stats, both are searched as "either one". Copying the exact same text twice doesn't reopen the panel; use the hotkey or Search. No weighted-sum or DPS filters yet.
+- **Known gaps:** a few lines the trade site has no stat for (e.g. some waystone and charm lines) are listed as "not on the trade site's stat list" and cannot be searched. When the same text is used by two stats, both are searched as "either one". No weighted-sum filters yet.
