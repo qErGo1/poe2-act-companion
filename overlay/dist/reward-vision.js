@@ -135,8 +135,24 @@
     if (!(m && m.ref && m.ref.kind === "unique")) return false;
     // 1x1 uniques (rings, amulets) look alike at a glance: keep the stricter rule for them.
     if (cw === 1 && ch === 1) return m.d <= 19.5 && m.margin >= 12;
-    return (m.d <= 19 && m.margin >= 7) || (m.d <= 24.5 && m.margin >= 10);
+    // 1.1.2: the "d <= 19 && margin >= 7" branch let dark gameplay textures through as weak
+    // "Darkness Enthroned" matches (margin 7.0-8.5). Every true reward match on the fixtures and the
+    // real Madox screenshot has margin >= 11.9, so a margin of at least 10 is required.
+    return (m.d <= 19 && m.margin >= 10) || (m.d <= 24.5 && m.margin >= 10);
   }
+
+  // 1.1.2 temporal stability: a reward badge is shown only when the same item was matched at the
+  // same position on the previous completed scan too. tracker = { prev: [...] } kept by the caller.
+  // Every scan counts, budgeted or not: a budgeted scan returns every candidate matched so far
+  // (cached matches included), so a real item seen on one scan is seen again on the next.
+  function stableRewards(tracker, cells) {
+    const prev = tracker.prev || [];
+    const same = (a, b) => a.ref && b.ref && a.ref.id === b.ref.id && Math.abs(a.x - b.x) < 8 && Math.abs(a.y - b.y) < 8;
+    const out = cells.filter((c) => prev.some((p) => same(p, c)));
+    tracker.prev = cells.map((c) => ({ x: c.x, y: c.y, ref: c.ref }));
+    return out;
+  }
+  function resetRewards(tracker) { tracker.prev = []; }
 
   // Coarse panel-background map (dark, or slot navy / unusable red) at 1/ds, with an integral image for fast rectangle sums.
   function darkMap(img, ds) {
@@ -431,7 +447,7 @@
     return { panels, cells, pending: pend.n };
   }
 
-  const api = { findRewardUniques, findPanels, darkMap, isBg, artMask, components, tighten, candidatesFor, openMask, isSlotBg, slotBackgroundCells, slotGridItems, fillLatticeCells };
+  const api = { stableRewards, resetRewards, findRewardUniques, findPanels, darkMap, isBg, artMask, components, tighten, candidatesFor, openMask, isSlotBg, slotBackgroundCells, slotGridItems, fillLatticeCells };
   root.poeRewardVision = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

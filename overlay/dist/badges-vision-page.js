@@ -18,6 +18,7 @@
   let info = null, refs = [], rates = null;
   const prices = new Map();
   const state = {};
+  let lastGrid = null;
   let frames = 0, lastBeat = 0, lastSent = "", lastTag = "", path = "", pixelPath = "";
 
   function fail(message) { api.send("badges:error", String(message && message.message ? message.message : message)); }
@@ -177,7 +178,7 @@
     state.held = state.held || new Map();
     const open = new Set();
     for (const p of result.panels || []) open.add(p.kind === "inventory" ? "inventory" : p.kind === "reward" ? "reward" : "stash");
-    if (reward.cells.length && performance.now() <= reward.until) open.add("reward");
+    if (reward.cells.length) open.add("reward");
     const cells = [], seen = new Set();
     for (const c of result.cells) {
       const price = prices.get(c.ref.id);
@@ -237,8 +238,8 @@
     open = false; pending = 0; sinceFull = 0;
     if (state.held) state.held.clear();
     state.stash = state.quad = null;
-    const [rc, rp] = withRewards([], []);
-    send(rc, rp, 0);
+    dropRewards();
+    send([], [], 0);
   }
   // ---- Reward / choice panels (1.1.1) --------------------------------------------------------
   // Unique offers outside the inventory and stash grids: Elder Madox's "Buy or Sell" vendor grid on
@@ -246,8 +247,16 @@
   // is scanned every REWARD_EVERY_MS; matching is cached per candidate and spread over scans with a
   // time budget, so the inventory/stash badges keep their latency.
   const RV = window.poeRewardVision;
-  const REWARD_EVERY_MS = 400, REWARD_BUDGET_MS = 35, REWARD_KEEP_MS = 1500;
-  const reward = { at: 0, cells: [], panels: [], until: 0, ms: 0, pending: 0 };
+  // 1.1.2: reward scanning only runs while the inventory (or stash) panel is open: vendor / reward
+  // windows such as Elder Madox's "Buy or Sell" open together with the player inventory. Nothing is
+  // kept across scans except the stability history, so no reward badge outlives its panel.
+  const REWARD_EVERY_MS = 400, REWARD_BUDGET_MS = 35;
+  const reward = { at: 0, cells: [], panels: [], ms: 0, pending: 0, tracker: { prev: [] } };
+  function dropRewards() {
+    reward.cells = []; reward.panels = []; reward.pending = 0; reward.at = 0;
+    RV.resetRewards(reward.tracker);
+    if (state.held) for (const k of [...state.held.keys()]) if (k.startsWith("reward:")) state.held.delete(k);
+  }
   function rewardExcludes(W, H, panels) {
     const geo = V.panelGeometry(W, H), out = [], sc = H / 1080;
     if (panels.some((p) => p.kind === "inventory")) {
@@ -279,19 +288,18 @@
     const res = RV.findRewardUniques(read, W, H, refs, state, { exclude, budgetMs: REWARD_BUDGET_MS });
     reward.pending = res.pending || 0;
     const cells = res.cells.filter((c) => !exclude.some((e) => c.x + c.w / 2 >= e.x && c.x + c.w / 2 <= e.x + e.w && c.y + c.h / 2 >= e.y && c.y + c.h / 2 <= e.y + e.h)).map((c) => ({ ...c, region: "reward" }));
-    // While matching is still catching up, keep what was shown before.
+    // Shown only after the same item matched at the same place on the previous completed scan.
+    const stable = RV.stableRewards(reward.tracker, cells);
     if (reward.pending) {
-      // Matching is still catching up: add what is matched so far, keep what was shown before.
-      const merged = reward.cells.concat(cells.filter((c) => !reward.cells.some((k) => Math.abs(k.x - c.x) < 8 && Math.abs(k.y - c.y) < 8)));
-      reward.cells = merged;
-    } else reward.cells = cells;
+      // Matching is still catching up: add newly stable badges and keep the ones already shown.
+      // This only runs while the inventory panel is open; closing it drops everything (dropRewards).
+      reward.cells = reward.cells.concat(stable.filter((c) => !reward.cells.some((k) => Math.abs(k.x - c.x) < 8 && Math.abs(k.y - c.y) < 8)));
+    } else reward.cells = stable;
     reward.panels = reward.cells.length ? [{ kind: "reward" }] : [];
-    if (reward.cells.length) reward.until = now + REWARD_KEEP_MS;
     reward.ms = Math.round(performance.now() - t0);
   }
   function withRewards(cells, panels) {
     if (!reward.cells.length) return [cells, panels];
-    if (performance.now() > reward.until) { reward.cells = []; reward.panels = []; return [cells, panels]; }
     const extra = publishCells({ panels: [{ kind: "reward" }], cells: reward.cells });
     return [cells.concat(extra.filter((c) => !cells.some((k) => Math.abs(k.x - c.x) < 8 && Math.abs(k.y - c.y) < 8))), panels.concat(reward.panels)];
   }
@@ -308,9 +316,14 @@
         if (p.band) {
           sinceFull++;
           // Reward panels can open while the inventory stays open: keep scanning them meanwhile.
-          if (reward.cells.length || performance.now() - reward.at >= REWARD_EVERY_MS) {
+          if (reward.pending || performance.now() - reward.at >= REWARD_EVERY_MS) {
             await scanRewards(source, W, H, [{ kind: "inventory" }]);
-            if (reward.cells.length) { const [rc, rp] = withRewards(publishCells({ panels: [{ kind: "inventory" }], cells: [] }), [{ kind: "inventory" }]); send(rc, rp, 0); }
+            // Re-send the grid badges of the last full pass together with the reward badges. Publishing
+            // an empty grid result here would expire the held grid badges (200 ms grace) whenever a
+            // reward scan takes longer than that.
+            const grid = lastGrid || { cells: [], panels: [{ kind: "inventory" }] };
+            const [rc, rp] = withRewards(grid.cells, grid.panels);
+            send(rc, rp, 0);
           }
           return;
         }
@@ -323,9 +336,9 @@
         // inventory whose top rows are covered by gear.
         const slowCheck = !header && frames % 15 === 0;
         if (!hit && !slowCheck) {
-          await scanRewards(source, W, H, []);
-          const [rc, rp] = withRewards([], []);
-          send(rc, rp, Math.round(performance.now() - t0)); backoff = 0; return;
+          // No inventory panel on screen: no badge scanning at all, and nothing stays up.
+          if (reward.cells.length || reward.tracker.prev.length) dropRewards();
+          send([], [], Math.round(performance.now() - t0)); backoff = 0; return;
         }
         // Probe says open but the last full pass found nothing: do not rerun it on every frame.
         if (hit && backoff > 0) { backoff--; frames++; return; }
@@ -355,12 +368,21 @@
         else headerMiss = 0;
       }
     }
-    await scanRewards(source, W, H, result.panels);
-    const [cells, panelsOut] = withRewards(publishCells(result), result.panels);
+    // Full pass found no inventory / stash panel: nothing to price, and no reward window either.
+    if (!open) dropRewards();
+    const gridCells = publishCells(result);
+    if (open) lastGrid = { cells: gridCells, panels: result.panels };
+    let [cells, panelsOut] = withRewards(gridCells, result.panels);
     const ms = Math.round(performance.now() - t0);
     timing.full = timing.full * 0.8 + ms * 0.2;
     if (!open && wasOpen) { closeAll(); return; }
+    // Grid badges go out before the reward scan, so the reward scan never delays them.
     send(cells, panelsOut, ms);
+    if (open) {
+      const before = reward.cells;
+      await scanRewards(source, W, H, result.panels);
+      if (reward.cells !== before) { [cells, panelsOut] = withRewards(gridCells, result.panels); send(cells, panelsOut, ms); }
+    }
     const tag = panelsOut.map((p) => p.kind).join("-");
     if (info.debug && tag && tag !== lastTag) void saveDebug(areas, tag, result);
     lastTag = tag;

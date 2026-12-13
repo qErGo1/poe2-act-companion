@@ -1,8 +1,17 @@
-# POE2 Act Companion Overlay 1.1.1
+# POE2 Act Companion Overlay 1.1.2
 
 Windows Electron overlay for Path of Exile 2. It sits above the game, reads the local client log, and keeps the campaign guide plus economy tools on screen. It does not inject into the game.
 
-Release: [v1.1.1](https://github.com/qErGo1/poe2-act-companion/releases/tag/v1.1.1)
+Release: [v1.1.2](https://github.com/qErGo1/poe2-act-companion/releases/tag/v1.1.2)
+
+## 1.1.2
+
+- **No price badges during gameplay:** in 1.1.1 reward scanning ran on idle frames while no panel was open. reward-vision took large dark gameplay areas (sometimes the whole screen) for panels, and the relaxed rule "d <= 19 && margin >= 7" accepted weak matches (margin 7.0-8.5) as uniques. Badges were also kept for 1.5 s and merged across budgeted scans, so they could stay up or linger.
+- **Inventory gate:** no badge scanning runs unless the inventory panel is open (the inventory grid probe, plus the title banner once learned, confirmed by the full pass). Vendor and reward windows such as Elder Madox's "Buy or Sell" open together with the player inventory, and the stash only opens with the inventory. When the inventory closes, every badge, reward badges included, is dropped on that frame.
+- **Stability:** a reward badge is shown only when the same item matched at the same position on two consecutive reward scans. The 1.5 s keep and the stale merge are gone.
+- **Tighter acceptance:** multi-cell reward matches need margin >= 10. True matches on the fixtures and the real Madox screenshot have margin >= 11.9.
+- Grid badges are sent before the reward scan, so the reward scan does not delay them.
+- Tests: `overlay/test/gameplay-gate.test.js` (gameplay negatives, synthetic dark scenes, positives with the inventory pasted back, stability, close behaviour).
 
 ## 1.1.1
 
